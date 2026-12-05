@@ -3,7 +3,7 @@
 // Usage: node run.mjs          (waits for the game to be started, plays until it ends)
 import fs from 'node:fs';
 import path from 'node:path';
-import { encodeFunctionData } from 'viem';
+import { encodeFunctionData, decodeEventLog } from 'viem';
 import { ROOT, publicClient, wallet } from './lib/chain.mjs';
 import { readWorld, EventLog, dep, GAME, ENS, RESOLVER, COUNTRIES, RES, PLAYERS, MODES } from './lib/world.mjs';
 import { think, MODEL } from './lib/brain.mjs';
@@ -17,6 +17,29 @@ const FEED_FILES = [path.join(ROOT, 'web/public/feed.json'), path.join(ROOT, 'da
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const log = new EventLog(d);
+const ADMIN = wallet(process.env.SEPOLIA_PRIVATE_KEY);
+let syncQueue = Promise.resolve();
+// Move ENS names of countries that changed hands in this receipt (runs in the background, one at a time).
+function syncNames(rc) {
+  const ids = new Set();
+  for (const l of rc.logs) {
+    if (l.address.toLowerCase() !== d.game.toLowerCase()) continue;
+    try { const ev = decodeEventLog({ abi: GAME.abi, data: l.data, topics: l.topics }); if (ev.eventName === 'CountryOwner') ids.add(Number(ev.args.country)); } catch {}
+  }
+  if (!ids.size) return;
+  const list = [...ids];
+  syncQueue = syncQueue.then(async () => {
+    for (let i = 0; i < list.length; i += 4) {
+      const part = list.slice(i, i + 4);
+      try {
+        const est = await publicClient.estimateContractGas({ account: ADMIN.account, address: d.ens, abi: ENS.abi, functionName: 'sync', args: [part] });
+        const h = await ADMIN.client.writeContract({ address: d.ens, abi: ENS.abi, functionName: 'sync', args: [part], gas: BigInt(Math.min(Math.ceil(Number(est) * 1.4), 16_000_000)) });
+        await publicClient.waitForTransactionReceipt({ hash: h });
+        console.log(`  ens: moved ${part.map((c) => COUNTRIES[c].id + '.samrajya.eth').join(', ')}`);
+      } catch (e) { console.log('  ens sync failed', e.shortMessage || e.message); }
+    }
+  });
+}
 let feed = { game: d.game, model: MODEL, turns: [] };
 try { feed = JSON.parse(fs.readFileSync(FEED_FILES[1])); if (feed.game !== d.game) feed = { game: d.game, model: MODEL, turns: [] }; } catch {}
 const saveFeed = () => { for (const f of FEED_FILES) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(feed)); } };
@@ -159,6 +182,7 @@ async function playTurn(p, w) {
   const rc = await publicClient.waitForTransactionReceipt({ hash, timeout: 240_000 });
   console.log(`  ${PLAYERS[p]} r${w.round}: ${calls.length} actions, ${rc.status}, gas ${rc.gasUsed}, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 
+  syncNames(rc);
   feed.turns.push({ round: w.round, player: p, thoughts: decision.thoughts, memo: decision.memo, actions: report, tx: hash, status: rc.status, at: Date.now() });
   saveFeed();
 

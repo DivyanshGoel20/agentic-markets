@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Samrajya · four AIs, one world</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cinzel+Decorative:wght@700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="table">
+    <header id="crest">
+      <div class="title">
+        <h1>Samrajya</h1>
+        <p class="sub">four AI generals · one world · <span id="ens-root">samrajya.eth</span></p>
+      </div>
+      <div id="turn-banner">
+        <div class="round">Round <b id="round">–</b><span id="of"></span></div>
+        <div class="who"><span id="turn-dot"></span><span id="turn-text">Waiting for the game to begin</span></div>
+      </div>
+      <div class="controls">
+        <button id="btn-follow" class="brass on" title="Camera follows the action">Follow action</button>
+        <button id="btn-tilt" class="brass" title="Tilt the board">2.5D</button>
+        <button id="btn-world" class="brass" title="Show the whole world">World</button>
+      </div>
+    </header>
+
+    <aside id="generals"></aside>
+
+    <main id="board-wrap">
+      <div id="board">
+        <svg id="map" aria-label="World map"></svg>
+        <div id="tooltip" hidden></div>
+        <div id="toast-layer"></div>
+      </div>
+    </main>
+
+    <aside id="chronicle">
+      <div class="panel-title">The Chronicle</div>
+      <div id="feed"></div>
+    </aside>
+
+    <section id="exchange">
+      <div class="panel-title">The Exchange <small>Uniswap v4 pools</small></div>
+      <div id="pools"></div>
+    </section>
+  </div>
+
+  <div id="country-card" hidden></div>
+  <div id="victory" hidden></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

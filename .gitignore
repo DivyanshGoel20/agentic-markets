@@ -24,3 +24,9 @@ Thumbs.db
 contracts/out/
 contracts/cache/
 contracts/broadcast/
+web/node_modules/
+web/dist/
+agents/node_modules/
+data/feed.json
+web/public/feed.json
+tools/deploy.log
