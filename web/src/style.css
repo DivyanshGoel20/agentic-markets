@@ -17,6 +17,7 @@
 }
 
 * { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body {
   font: 16px/1.45 "EB Garamond", Georgia, serif;

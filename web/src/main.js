@@ -21,7 +21,8 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // ------------------------------------------------------------------ data
-const [topo, countries, dep, abi] = await Promise.all(['/countries-110m.json', '/countries.json', '/deployment.json', '/abi.json'].map((u) => fetch(u).then((r) => r.json())));
+const MOCK = new URLSearchParams(location.search).has('mock');
+const [topo, countries, dep, abi] = await Promise.all(['/countries-110m.json', '/countries.json', MOCK ? null : '/deployment.json', MOCK ? null : '/abi.json'].map((u) => (u ? fetch(u).then((r) => r.json()) : { game: [], bank: [], resolver: [], ensName: 'samrajya.eth', block: 0, agents: [] })));
 const RPCS = ['https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.drpc.org', 'https://1rpc.io/sepolia'];
 const client = createPublicClient({ chain: sepolia, transport: fallback(RPCS.map((u) => http(u, { timeout: 20000 }))) });
 const G = { address: dep.game, abi: abi.game };
@@ -93,7 +94,7 @@ const gGrain = svg.select('#grain');
 
 function layoutMap() {
   W = board.clientWidth; H = board.clientHeight;
-  proj.fitExtent([[18, 18], [W - 18, H - 18]], { type: 'FeatureCollection', features: feats });
+  proj.fitExtent([[10, 10], [W - 10, H - 10]], { type: 'MultiPoint', coordinates: [[-168, 74], [178, 74], [-168, -47], [178, -47], [-100, 80], [100, 80], [0, -50]] });
   svg.attr('viewBox', `0 0 ${W} ${H}`);
   svg.select('#graticule').attr('d', path(geoGraticule10()));
   gLand.selectAll('path.country').data(feats, (f) => f.c.i).join('path')
@@ -166,7 +167,7 @@ function drawOverlays() {
     .attr('transform', (f) => { const [x, y] = toScreen(f.px); return `translate(${x},${y + 24})`; }).text((f) => f.c.name);
   if (!state) return;
   // tokens: owned countries always; neutral garrisons when zoomed in
-  const tok = state.countries.filter((c) => c.owner > 0 || k > 1.7);
+  const tok = state.countries.filter((c) => c.owner > 0 || k > 2.6);
   svg.select('#tokens').selectAll('g.token').data(tok, (c) => c.i).join(
     (enter) => enter.append('g').attr('class', 'token').on('click', (ev, c) => openCard(c.i)).on('mousemove', (ev, c) => showTip(ev, c.i)).on('mouseleave', hideTip),
   ).attr('transform', (c) => { const [x, y] = toScreen(feats[c.i].px); return `translate(${x},${y})`; })
@@ -192,9 +193,9 @@ function drawOverlays() {
 
 function tokenSvg(c, k) {
   const owned = c.owner > 0;
-  const r = owned ? 13 + Math.min(5, c.troops / 12) : 9;
+  const r = (owned ? 10 + Math.min(4, c.troops / 12) : 8) * Math.min(1.35, 0.85 + k * 0.15);
   const col = COLOR[c.owner];
-  const icon = k > 1.7 ? `<g transform="translate(${r - 2},${-r - 4}) scale(.55)"><use href="#resSym${c.res}" x="-16" y="-16"/></g>` : '';
+  const icon = k > 2.6 ? `<g transform="translate(${r - 2},${-r - 4}) scale(.55)"><use href="#resSym${c.res}" x="-16" y="-16"/></g>` : '';
   const lvl = c.level ? `<text y="${r + 12}" text-anchor="middle" fill="#3a2a18" style="font-size:10px">${'★'.repeat(c.level)}</text>` : '';
   if (!owned) {
     return `<circle r="${r}" fill="#d8cba8" stroke="#6b5a3c" stroke-width="1.4" opacity=".92"/><text y="4" text-anchor="middle" fill="#4b3a22" style="font-size:10.5px">${c.troops}</text>${icon}`;
@@ -413,15 +414,34 @@ async function openCard(i) {
 
 // ------------------------------------------------------------------ main loop
 let busy = false;
+function mockWorld() {
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const cs = countries.map((c) => ({ i: c.i, tier: c.tier, res: 'FOSG'.indexOf(c.res), level: 0, owner: 0, troops: [0, 25, 15, 8, 3][c.tier], coastal: c.coastal }));
+  const seeds = { 1: ['france', 'spain', 'germany', 'italy', 'uk', 'morocco', 'algeria', 'portugal', 'poland'], 2: ['brazil', 'argentina', 'peru', 'colombia', 'chile', 'bolivia', 'paraguay'], 3: ['india', 'pakistan', 'bangladesh', 'myanmar', 'nepal', 'thailand', 'srilanka', 'china'], 4: ['egypt', 'saudiarabia', 'iran', 'iraq', 'turkey', 'libya', 'sudan', 'ethiopia'] };
+  for (const p of [1, 2, 3, 4]) for (const id of seeds[p]) { const c = cs.find((x) => countries[x.i].id === id); if (c) { c.owner = p; c.troops = 4 + Math.floor(rnd() * 30); c.level = Math.floor(rnd() * 3); } }
+  const idx = (id) => countries.find((c) => c.id === id).i;
+  return { started: true, finished: false, winner: 0, round: 9, maxRounds: 30, current: 3, order: [2, 3, 1, 4],
+    countries: cs, balances: [null, [12, 7, 9, 14], [22, 3, 15, 6], [8, 11, 4, 25], [5, 19, 7, 9]], pools: [{ res: 2140, gold: 1870, price: 0.874 }, { res: 1790, gold: 2240, price: 1.25 }, { res: 2010, gold: 1990, price: 0.99 }],
+    armies: [{ id: 1, owner: 1, mode: 0, from: idx('poland'), to: idx('ukraine'), troops: 18, arriveRound: 10 }, { id: 2, owner: 4, mode: 1, from: idx('egypt'), to: idx('italy'), troops: 12, arriveRound: 10 }, { id: 3, owner: 3, mode: 2, from: idx('india'), to: idx('kazakhstan'), troops: 9, arriveRound: 10 }, { id: 4, owner: 2, mode: 1, from: idx('brazil'), to: idx('southafrica'), troops: 22, arriveRound: 11 }] };
+}
+
 async function tick() {
   if (busy) return; busy = true;
+  if (MOCK) {
+    state = mockWorld();
+    feed = { turns: [{ round: 9, player: 2, thoughts: 'South America is ours and quiet. Time to cross the Atlantic before Yellow digs in across Africa.', tx: '0x1' }, { round: 9, player: 1, thoughts: 'Poland marches on Ukraine. Blue is busy in Asia; Europe will be mine by round twelve.', tx: '0x2' }] };
+    events.length = 0; events.push({ name: 'Message', a: { from: 1, to: 0, text: 'Europe is closed to visitors. Yellow, keep your fleet south of Sicily.' }, tx: '0x2' }, { name: 'Battle', a: { country: 42, attacker: 1, defender: 0, attackTroops: 20, defendTroops: 15, captured: true, troopsLeft: 5 }, tx: '0x2' });
+    rebuildPriceHistory(); [[1, .97, .95, .91, .89, .874], [1, 1.04, 1.1, 1.18, 1.22, 1.25], [1, 1.01, .98, 1.0, .99]].forEach((h, r) => (priceHist[r] = h));
+    paint(); drawOverlays(); renderGenerals(); renderBanner(); renderPools(); if (!tick.mocked) renderFeed(); tick.mocked = true;
+    busy = false; return;
+  }
   try {
     const [w, fresh] = await Promise.all([readWorld(), syncEvents(), loadFeed()]);
     const first = !state;
     state = w;
     if (fresh.some((e) => e.name === 'Swapped') || first) rebuildPriceHistory();
     paint(); drawOverlays(); renderGenerals(); renderBanner(); renderPools();
-    if (fresh.length || first) renderFeed(); else if (feed.turns.length !== renderFeed.n) renderFeed();
+    if (fresh.length || first || feed.turns.length !== renderFeed.n) renderFeed();
     renderFeed.n = feed.turns.length;
     if (!first) react(fresh);
     if (w.finished && $('#victory').hidden && !tick.shown) {
@@ -439,5 +459,6 @@ layoutMap();
 renderGenerals();
 await tick();
 setInterval(tick, 4000);
+{ const f = new URLSearchParams(location.search).get('focus'); if (f) { const c = countries.find((x) => x.id === f); if (c) { svg.call(zoomer.transform, zoomIdentity.translate(W / 2 - 3.4 * feats[c.i].px[0], H / 2 - 3.4 * feats[c.i].px[1]).scale(3.4)); } } }
 // gentle bob for marching units
 (function bob(t) { svg.selectAll('g.bob').attr('transform', `translate(0,${Math.sin(t / 300) * 1.6})`); requestAnimationFrame(bob); })(0);

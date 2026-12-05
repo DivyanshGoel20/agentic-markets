@@ -75,3 +75,35 @@ export function gameAbi() {
   }
   return out;
 }
+
+// Sends independent transactions back-to-back with explicit nonces, then waits for all of them.
+// item: { address, abi, functionName, args, value, label } or { deploy: artifact, args, label } or { to, value, label }
+export async function batch(w, items) {
+  let nonce = await publicClient.getTransactionCount({ address: w.account.address, blockTag: 'pending' });
+  const sent = [];
+  for (const it of items) {
+    let gas, hash;
+    if (it.deploy) {
+      const data = encodeDeployData({ abi: it.deploy.abi, bytecode: it.deploy.bytecode, args: it.args || [] });
+      gas = await publicClient.estimateGas({ account: w.account, data });
+      gas = BigInt(Math.min(Math.ceil(Number(gas) * BUFFER), Number(CAP)));
+      hash = await w.client.sendTransaction({ data, gas, nonce });
+    } else if (it.functionName) {
+      gas = await publicClient.estimateContractGas({ account: w.account, address: it.address, abi: it.abi, functionName: it.functionName, args: it.args || [], value: it.value });
+      gas = BigInt(Math.min(Math.ceil(Number(gas) * BUFFER), Number(CAP)));
+      hash = await w.client.writeContract({ address: it.address, abi: it.abi, functionName: it.functionName, args: it.args || [], value: it.value, gas, nonce });
+    } else {
+      hash = await w.client.sendTransaction({ to: it.to, value: it.value, gas: 21000n, nonce });
+    }
+    nonce++;
+    sent.push({ it, hash });
+  }
+  const out = [];
+  for (const { it, hash } of sent) {
+    const r = await publicClient.waitForTransactionReceipt({ hash, timeout: 600_000 });
+    if (r.status !== 'success') throw new Error(`${it.label} failed: ${hash}`);
+    console.log(`  ✓ ${it.label}${r.contractAddress ? ' ' + r.contractAddress : ''}  gas ${r.gasUsed}`);
+    out.push(r);
+  }
+  return out;
+}
