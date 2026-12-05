@@ -1,0 +1,63 @@
+// Shared chain helpers: clients, artifacts, and sends that ask Sepolia itself for gas.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import { createPublicClient, createWalletClient, http, encodeDeployData } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { sepolia } from 'viem/chains';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+dotenv.config({ path: path.join(ROOT, '.env') });
+
+export const RPC = process.env.SEPOLIA_RPC_URL;
+export const publicClient = createPublicClient({ chain: sepolia, transport: http(RPC, { retryCount: 5, timeout: 60_000 }) });
+
+export function wallet(pk) {
+  const account = privateKeyToAccount(pk);
+  return { account, client: createWalletClient({ account, chain: sepolia, transport: http(RPC, { retryCount: 5, timeout: 60_000 }) }) };
+}
+
+export function artifact(file, name = file) {
+  const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'contracts/out', `${file}.sol`, `${name}.json`)));
+  return { abi: j.abi, bytecode: j.bytecode.object };
+}
+
+export const deploymentsPath = path.join(ROOT, 'contracts/deployments/sepolia.json');
+export const loadDeployment = () => JSON.parse(fs.readFileSync(deploymentsPath));
+
+const BUFFER = 1.35;
+const CAP = 16_000_000n; // per-transaction gas cap on Sepolia
+
+// Sends one transaction with a gas limit taken from Sepolia's own estimate (plus a buffer).
+export async function send(w, { address, abi, functionName, args = [], value }, label = functionName) {
+  const est = await publicClient.estimateContractGas({ account: w.account, address, abi, functionName, args, value });
+  let gas = BigInt(Math.ceil(Number(est) * BUFFER));
+  if (gas > CAP) gas = CAP;
+  const hash = await w.client.writeContract({ address, abi, functionName, args, value, gas });
+  const r = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
+  if (r.status !== 'success') throw new Error(`${label} failed: ${hash}`);
+  console.log(`  ✓ ${label}  gas ${r.gasUsed}  ${hash}`);
+  return r;
+}
+
+export async function deploy(w, { abi, bytecode }, args = [], label = 'deploy') {
+  const data = encodeDeployData({ abi, bytecode, args });
+  const est = await publicClient.estimateGas({ account: w.account, data });
+  const gas = BigInt(Math.ceil(Number(est) * BUFFER));
+  const hash = await w.client.sendTransaction({ data, gas: gas > CAP ? CAP : gas });
+  const r = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
+  if (r.status !== 'success' || !r.contractAddress) throw new Error(`${label} failed: ${hash}`);
+  console.log(`  ✓ ${label} ${r.contractAddress}  gas ${r.gasUsed}`);
+  return r.contractAddress;
+}
+
+export async function rawSend(w, { to, data, value }, label) {
+  const est = await publicClient.estimateGas({ account: w.account, to, data, value });
+  const gas = BigInt(Math.ceil(Number(est) * BUFFER));
+  const hash = await w.client.sendTransaction({ to, data, value, gas: gas > CAP ? CAP : gas });
+  const r = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000 });
+  if (r.status !== 'success') throw new Error(`${label} failed: ${hash}`);
+  console.log(`  ✓ ${label}  gas ${r.gasUsed}`);
+  return r;
+}

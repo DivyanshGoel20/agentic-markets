@@ -1,0 +1,303 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {Resource} from "./Resource.sol";
+
+interface IBank {
+    function swap(address agent, uint8 tokenIn, uint8 tokenOut, uint256 amountIn, uint256 minOut)
+        external
+        returns (uint256 amountOut);
+}
+
+/// @notice Receives ownership changes so territory ENS names follow the map.
+interface ITerritoryNames {
+    function countryOwnerChanged(uint16 country, address newOwner) external;
+}
+
+/// @notice Optional doctrine check (Bloxchain governed account / policy). Reverts to reject.
+interface IDoctrine {
+    function check(uint8 player, bytes4 action, uint256 a, uint256 b, uint256 c) external view;
+}
+
+
+/// @notice Shared storage, events and rules for the Samrajya router and its facets.
+/// @dev Every facet runs by delegatecall from the router, so they all see this one layout.
+abstract contract GameBase {    // ---------------------------------------------------------------- constants
+    uint8 internal constant FOOD = 0;
+    uint8 internal constant OIL = 1;
+    uint8 internal constant STEEL = 2;
+    uint8 internal constant GOLD = 3;
+    uint8 internal constant NEUTRAL = 0;
+    uint8 internal constant LAND = 0;
+    uint8 internal constant SEA = 1;
+    uint8 internal constant AIR = 2;
+    uint256 internal constant U = 1e18; // one whole resource unit
+    uint8 internal constant MAX_LEVEL = 3;
+
+    // ---------------------------------------------------------------- types
+    struct Country {
+        uint8 tier; // 1 superpower .. 4 small
+        uint8 res; // FOOD/OIL/STEEL/GOLD
+        uint8 level; // upgrades done, 0..3
+        uint8 owner; // 0 neutral, 1..4 player
+        bool coastal;
+        uint32 troops;
+    }
+
+    struct Army {
+        uint8 owner;
+        uint8 mode;
+        uint16 from;
+        uint16 to;
+        uint32 troops;
+        uint32 arriveRound;
+        bool done;
+    }
+
+    struct Trade {
+        uint8 from;
+        uint8 to;
+        uint32 round;
+        uint8 status; // 0 open, 1 accepted, 2 rejected, 3 expired/failed
+        uint256[4] give;
+        uint256[4] want;
+        uint16[] giveCountries;
+        uint16[] wantCountries;
+    }
+
+    // ---------------------------------------------------------------- state
+    address internal s_admin;
+    Resource[4] internal s_tokens;
+    IBank internal s_bank;
+    ITerritoryNames internal s_names;
+    IDoctrine internal s_doctrine;
+
+    uint16 internal s_countryCount;
+    mapping(uint16 => Country) internal _countries;
+    mapping(uint16 => uint256) internal s_landMask; // bitmap of land neighbours (175 < 256)
+
+    address[5] internal s_agents; // index 1..4
+    string[5] internal s_playerName; // "Red", "Green", "Blue", "Yellow"
+    mapping(address => uint8) internal s_playerOf;
+    uint8[4] internal s_order; // random turn s_order of player ids
+    uint8 internal s_turnPos; // index into s_order
+    uint32 internal s_round; // starts at 1
+    uint32 internal s_maxRounds; // 0 = play until one empire rules the world
+    bool internal s_started;
+    bool internal s_finished;
+    uint8 internal s_winner;
+
+    Army[] internal s_armies;
+    uint256[] internal _pending; // army ids still travelling
+    Trade[] internal _trades;
+    mapping(bytes4 => address) internal _facetOf; // router dispatch table
+
+    // ---------------------------------------------------------------- events
+    event GameStarted(uint8[4] order, uint32 maxRounds);
+    event TurnStarted(uint32 indexed round, uint8 indexed player, uint256[4] income);
+    event TurnEnded(uint32 indexed round, uint8 indexed player);
+    event Built(uint8 indexed player, uint16 indexed country, uint32 troops);
+    event Upgraded(uint8 indexed player, uint16 indexed country, uint8 level, uint256 cost);
+    event ArmySent(uint256 indexed id, uint8 indexed player, uint16 from, uint16 to, uint32 troops, uint8 mode, uint32 arriveRound, uint256 oilCost);
+    event Battle(uint256 indexed armyId, uint16 indexed country, uint8 attacker, uint8 defender, uint32 attackTroops, uint32 defendTroops, bool captured, uint32 troopsLeft);
+    event Reinforced(uint256 indexed armyId, uint16 indexed country, uint32 troops);
+    event CountryOwner(uint16 indexed country, uint8 oldOwner, uint8 newOwner);
+    event Swapped(uint8 indexed player, uint8 tokenIn, uint8 tokenOut, uint256 amountIn, uint256 amountOut);
+    event Message(uint32 indexed round, uint8 indexed from, uint8 indexed to, string text);
+    event TradeProposed(uint256 indexed id, uint8 indexed from, uint8 indexed to, uint256[4] give, uint256[4] want, uint16[] giveCountries, uint16[] wantCountries, string note);
+    event TradeResolved(uint256 indexed id, uint8 status);
+    event Eliminated(uint8 indexed player, uint32 round);
+    event GameOver(uint8 indexed winner, uint32 round);
+
+    // ---------------------------------------------------------------- errors
+    error NotAdmin();
+    error NotYourTurn();
+    error BadInput();
+    error NotOwner();
+    error NotEnoughTroops();
+    error MaxLevel();
+    error Unreachable();
+    error GameNotLive();
+
+
+    modifier onlyAdmin() {
+        if (msg.sender != s_admin) revert NotAdmin();
+        _;
+    }
+
+    modifier onTurn() {
+        if (!s_started || s_finished) revert GameNotLive();
+        if (s_playerOf[msg.sender] != _current()) revert NotYourTurn();
+        _;
+    }
+
+    function _current() internal view returns (uint8) {
+        return s_order[s_turnPos];
+    }
+
+    function _output(uint16 id) internal view returns (uint256) {
+        Country storage c = _countries[id];
+        return uint256(5 - c.tier) + c.level;
+    }
+
+    function _neutralGarrison(uint8 tier) internal pure returns (uint32) {
+        return tier == 1 ? 25 : tier == 2 ? 15 : tier == 3 ? 8 : 3;
+    }
+
+    function _upgradeCost(uint16 id) internal view returns (uint256) {
+        Country storage c = _countries[id];
+        if (c.level >= MAX_LEVEL) return 0;
+        uint8[3][4] memory table = [[6, 12, 20], [5, 10, 15], [3, 5, 8], [2, 3, 5]];
+        return uint256(table[c.tier - 1][c.level]);
+    }
+
+    function _oilCost(uint8 mode, uint32 troops) internal pure returns (uint256) {
+        if (mode == LAND) return (uint256(troops) + 4) / 5;
+        if (mode == SEA) return (uint256(troops) + 2) / 3;
+        return troops;
+    }
+
+    function _countriesOf(uint8 p) internal view returns (uint256 n, uint256 out_) {
+        for (uint16 i; i < s_countryCount; i++) {
+            if (_countries[i].owner == p) {
+                n++;
+                out_ += _output(i);
+            }
+        }
+    }
+
+    function _endTurn() internal {
+        uint8 p = _current();
+        emit TurnEnded(s_round, p);
+        for (uint256 step; step < 4; step++) {
+            s_turnPos++;
+            if (s_turnPos == 4) {
+                s_turnPos = 0;
+                s_round++;
+                if (s_maxRounds != 0 && s_round > s_maxRounds) {
+                    _finishByScore();
+                    return;
+                }
+            }
+            if (_alive(_current())) break;
+        }
+        _beginTurn();
+    }
+
+    /// @dev Start of a player's turn: their armies that are due arrive and fight, then income.
+    function _beginTurn() internal {
+        uint8 p = _current();
+        uint256 w;
+        for (uint256 i; i < _pending.length; i++) {
+            uint256 id = _pending[i];
+            Army storage a = s_armies[id];
+            if (a.owner == p && a.arriveRound <= s_round) {
+                _arrive(id, a);
+            } else {
+                _pending[w++] = id;
+            }
+        }
+        while (_pending.length > w) _pending.pop();
+        if (s_finished) return;
+
+        uint256[4] memory inc;
+        for (uint16 i; i < s_countryCount; i++) {
+            Country storage c = _countries[i];
+            if (c.owner == p) inc[c.res] += _output(i);
+        }
+        for (uint8 r; r < 4; r++) if (inc[r] > 0) s_tokens[r].mint(s_agents[p], inc[r] * U);
+        emit TurnStarted(s_round, p, inc);
+    }
+
+    function _arrive(uint256 id, Army storage a) internal {
+        a.done = true;
+        Country storage c = _countries[a.to];
+        if (c.owner == a.owner) {
+            c.troops += a.troops;
+            emit Reinforced(id, a.to, a.troops);
+            return;
+        }
+        uint8 defender = c.owner;
+        uint32 def = c.troops;
+        bool captured = a.troops > def;
+        uint32 left;
+        if (captured) {
+            left = a.troops - def;
+            c.troops = left;
+            _setOwner(a.to, a.owner);
+        } else {
+            left = def - a.troops;
+            c.troops = left;
+        }
+        emit Battle(id, a.to, a.owner, defender, a.troops, def, captured, left);
+        if (captured && defender != NEUTRAL) _checkElimination(defender);
+        if (captured) _checkConquest(a.owner);
+    }
+
+    function _setOwner(uint16 c, uint8 p) internal {
+        uint8 old = _countries[c].owner;
+        _countries[c].owner = p;
+        emit CountryOwner(c, old, p);
+        if (address(s_names) != address(0)) {
+            s_names.countryOwnerChanged(c, p == NEUTRAL ? address(0) : s_agents[p]);
+        }
+    }
+
+    function _alive(uint8 p) internal view returns (bool) {
+        for (uint16 i; i < s_countryCount; i++) if (_countries[i].owner == p) return true;
+        for (uint256 i; i < _pending.length; i++) if (s_armies[_pending[i]].owner == p) return true;
+        return false;
+    }
+
+    function _checkElimination(uint8 p) internal {
+        if (p == NEUTRAL || _alive(p)) return;
+        emit Eliminated(p, s_round);
+        uint8 alive;
+        uint8 last;
+        for (uint8 q = 1; q <= 4; q++) {
+            if (_alive(q)) {
+                alive++;
+                last = q;
+            }
+        }
+        if (alive == 1) _finish(last);
+    }
+
+    function _checkConquest(uint8 p) internal {
+        for (uint16 i; i < s_countryCount; i++) if (_countries[i].owner != p) return;
+        _finish(p);
+    }
+
+    function _finishByScore() internal {
+        uint8 best;
+        uint256 bestN;
+        uint256 bestOut;
+        for (uint8 q = 1; q <= 4; q++) {
+            (uint256 n, uint256 o) = _countriesOf(q);
+            if (n > bestN || (n == bestN && o > bestOut)) (best, bestN, bestOut) = (q, n, o);
+        }
+        _finish(best);
+    }
+
+    function _finish(uint8 w) internal {
+        s_finished = true;
+        s_winner = w;
+        emit GameOver(w, s_round);
+    }
+
+    function _canSettle(Trade storage t) internal view returns (bool) {
+        address a = s_agents[t.from];
+        address b = s_agents[t.to];
+        for (uint8 r; r < 4; r++) {
+            if (s_tokens[r].balanceOf(a) < t.give[r] * U) return false;
+            if (s_tokens[r].balanceOf(b) < t.want[r] * U) return false;
+        }
+        for (uint256 i; i < t.giveCountries.length; i++) if (_countries[t.giveCountries[i]].owner != t.from) return false;
+        for (uint256 i; i < t.wantCountries.length; i++) if (_countries[t.wantCountries[i]].owner != t.to) return false;
+        return true;
+    }
+
+    function _doctrine(uint8 p, bytes4 action, uint256 a, uint256 b, uint256 c) internal view {
+        if (address(s_doctrine) != address(0)) s_doctrine.check(p, action, a, b, c);
+    }
+}

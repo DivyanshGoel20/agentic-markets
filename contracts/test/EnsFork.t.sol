@@ -3,8 +3,11 @@ pragma solidity ^0.8.26;
 
 import {Test, console} from "forge-std/Test.sol";
 import {Resource} from "../src/Resource.sol";
-import {Samrajya, IBank, ITerritoryNames, IDoctrine} from "../src/Samrajya.sol";
-import {SamrajyaENS, IGameView, IPermissionedRegistry} from "../src/SamrajyaENS.sol";
+import {GameBase, IBank, ITerritoryNames, IDoctrine} from "../src/GameBase.sol";
+import {ISamrajya} from "../src/ISamrajya.sol";
+import {GameDeployer} from "../script/GameDeployer.sol";
+import {SamrajyaNames, IGameView, IPermissionedRegistry} from "../src/SamrajyaNames.sol";
+import {SamrajyaResolver, INames} from "../src/SamrajyaResolver.sol";
 import {EnsV2} from "../script/EnsV2.sol";
 
 interface IUR {
@@ -15,8 +18,9 @@ interface IUR {
 /// and checks that country names follow conquest and resolve live through the Universal Resolver.
 contract EnsForkTest is Test {
     Resource[4] t;
-    Samrajya game;
-    SamrajyaENS ens;
+    ISamrajya game;
+    SamrajyaNames ens;
+    SamrajyaResolver resolver;
     address[4] agents = [address(0xA1), address(0xA2), address(0xA3), address(0xA4)];
 
     function setUp() public {
@@ -26,7 +30,7 @@ contract EnsForkTest is Test {
     function test_ensFlow() public {
         string[4] memory s = ["FOOD", "OIL", "STEEL", "GOLD"];
         for (uint256 i; i < 4; i++) t[i] = new Resource(s[i], s[i]);
-        game = new Samrajya(t);
+        game = ISamrajya(address(GameDeployer.deploy(t)));
         for (uint256 i; i < 4; i++) t[i].setOperator(address(game), true);
         string memory label = string.concat("samrajyatest", vm.toString(block.timestamp % 100000));
 
@@ -35,16 +39,17 @@ contract EnsForkTest is Test {
         uint64 dur = 31536000;
         EnsV2.commit(label, address(this), secret, dur);
         vm.warp(block.timestamp + 61);
-        EnsV2.register(label, address(this), secret, dur);
+        EnsV2.register(label, address(this), secret, dur, address(this));
         uint64 exp = EnsV2.ETH_REGISTRY.getExpiry(uint256(keccak256(bytes(label))));
         assertGt(exp, block.timestamp);
 
         // 2. our ENS contract and a UserRegistry for the subnames
-        ens = new SamrajyaENS(IGameView(address(game)), label);
+        ens = new SamrajyaNames(IGameView(address(game)), label);
+        resolver = new SamrajyaResolver(IGameView(address(game)), INames(address(ens)));
         address reg = EnsV2.deployUserRegistry(address(ens), address(this), uint256(keccak256(bytes(label))));
         EnsV2.ETH_REGISTRY.setSubregistry(uint256(keccak256(bytes(label))), reg);
-        EnsV2.ETH_REGISTRY.setResolver(uint256(keccak256(bytes(label))), address(ens));
-        ens.setRegistry(IPermissionedRegistry(reg), exp);
+        EnsV2.ETH_REGISTRY.setResolver(uint256(keccak256(bytes(label))), address(resolver));
+        ens.setRegistry(IPermissionedRegistry(reg), exp, address(resolver));
 
         // 3. countries
         _loadCountries();

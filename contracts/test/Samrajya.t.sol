@@ -6,7 +6,9 @@ import {PoolManager} from "v4-core/PoolManager.sol";
 import {IPoolManager} from "v4-core/interfaces/IPoolManager.sol";
 import {IHooks} from "v4-core/interfaces/IHooks.sol";
 import {Resource} from "../src/Resource.sol";
-import {Samrajya, IBank, ITerritoryNames, IDoctrine} from "../src/Samrajya.sol";
+import {GameBase, IBank, ITerritoryNames, IDoctrine} from "../src/GameBase.sol";
+import {ISamrajya} from "../src/ISamrajya.sol";
+import {GameDeployer} from "../script/GameDeployer.sol";
 import {Bank} from "../src/Bank.sol";
 import {GateHook} from "../src/GateHook.sol";
 
@@ -15,7 +17,7 @@ contract SamrajyaTest is Test {
     PoolManager pm;
     Bank bank;
     GateHook hook;
-    Samrajya game;
+    ISamrajya game;
     address[4] agents = [address(0xA1), address(0xA2), address(0xA3), address(0xA4)];
     uint256 constant U = 1e18;
 
@@ -28,7 +30,7 @@ contract SamrajyaTest is Test {
         address hookAddr = address(uint160(0x4444000000000000000000000000000000000880));
         deployCodeTo("GateHook.sol:GateHook", abi.encode(pm, address(bank)), hookAddr);
         hook = GateHook(hookAddr);
-        game = new Samrajya(t);
+        game = ISamrajya(address(GameDeployer.deploy(t)));
         for (uint256 i; i < 4; i++) {
             t[i].setOperator(address(game), true);
             t[i].setOperator(address(bank), true);
@@ -69,7 +71,7 @@ contract SamrajyaTest is Test {
     }
 
     function _owned(uint8 p) internal view returns (uint16[] memory ids) {
-        Samrajya.Country[] memory b = game.board();
+        GameBase.Country[] memory b = game.board();
         uint256 k;
         for (uint256 i; i < b.length; i++) if (b[i].owner == p) k++;
         ids = new uint16[](k);
@@ -93,7 +95,7 @@ contract SamrajyaTest is Test {
         uint8 p = game.current();
         address other = game.agents(p == 1 ? 2 : 1);
         vm.prank(other);
-        vm.expectRevert(Samrajya.NotYourTurn.selector);
+        vm.expectRevert(GameBase.NotYourTurn.selector);
         game.endTurn();
     }
 
@@ -197,9 +199,9 @@ contract SamrajyaTest is Test {
         address a = _agent();
         uint16 c = _owned(game.current())[0];
         bytes[] memory calls = new bytes[](3);
-        calls[0] = abi.encodeCall(Samrajya.say, (0, "Hello world, I come in peace."));
-        calls[1] = abi.encodeCall(Samrajya.build, (c, 2));
-        calls[2] = abi.encodeCall(Samrajya.endTurn, ());
+        calls[0] = abi.encodeCall(ISamrajya.say, (0, "Hello world, I come in peace."));
+        calls[1] = abi.encodeCall(ISamrajya.build, (c, 2));
+        calls[2] = abi.encodeCall(ISamrajya.endTurn, ());
         vm.prank(a);
         game.multicall(calls);
         assertEq(game.country(c).troops, 7);

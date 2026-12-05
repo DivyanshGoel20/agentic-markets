@@ -63,9 +63,9 @@ library EnsV2 {
         REGISTRAR.commit(REGISTRAR.makeCommitment(label, owner, secret, address(0), address(0), dur, bytes32(0)));
     }
 
-    function register(string memory label, address owner, bytes32 secret, uint64 dur) internal {
+    function register(string memory label, address owner, bytes32 secret, uint64 dur, address payer) internal {
         (uint256 base, uint256 premium) = REGISTRAR.getRegisterPrice(label, dur, address(USDC));
-        USDC.mint(address(this), base + premium);
+        USDC.mint(payer, base + premium);
         USDC.approve(address(REGISTRAR), base + premium);
         REGISTRAR.register(label, owner, secret, address(0), address(0), dur, address(USDC), bytes32(0));
     }

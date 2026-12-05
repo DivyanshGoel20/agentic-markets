@@ -1,0 +1,192 @@
+// Runs the four AI generals. Each turn: read the world from chain, ask Claude for orders,
+// check them against the rules, then play the whole turn as one multicall transaction.
+// Usage: node run.mjs          (waits for the game to be started, plays until it ends)
+import fs from 'node:fs';
+import path from 'node:path';
+import { encodeFunctionData } from 'viem';
+import { ROOT, publicClient, wallet } from './lib/chain.mjs';
+import { readWorld, EventLog, dep, GAME, ENS, COUNTRIES, RES, PLAYERS, MODES } from './lib/world.mjs';
+import { think, MODEL } from './lib/brain.mjs';
+
+const d = dep();
+const KEYS = ['RED', 'GREEN', 'BLUE', 'YELLOW'];
+const W = { 1: wallet(process.env.AGENT_RED_KEY), 2: wallet(process.env.AGENT_GREEN_KEY), 3: wallet(process.env.AGENT_BLUE_KEY), 4: wallet(process.env.AGENT_YELLOW_KEY) };
+const LABEL = { 1: 'red', 2: 'green', 3: 'blue', 4: 'yellow' };
+const U = 10n ** 18n;
+const FEED_FILES = [path.join(ROOT, 'web/public/feed.json'), path.join(ROOT, 'data/feed.json')];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const log = new EventLog(d);
+let feed = { game: d.game, model: MODEL, turns: [] };
+try { feed = JSON.parse(fs.readFileSync(FEED_FILES[1])); if (feed.game !== d.game) feed = { game: d.game, model: MODEL, turns: [] }; } catch {}
+const saveFeed = () => { for (const f of FEED_FILES) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(feed)); } };
+
+function recentEvents(w, p) {
+  const out = [];
+  const items = log.items.slice(-80);
+  for (const e of items) {
+    const a = e.args;
+    if (e.name === 'Message' && (Number(a.to) === 0 || Number(a.to) === p || Number(a.from) === p)) out.push(`${PLAYERS[a.from]} ${Number(a.to) ? 'to ' + PLAYERS[a.to] : 'to all'}: "${a.text}"`);
+    else if (e.name === 'Battle') out.push(`Battle at ${COUNTRIES[a.country].name}: ${PLAYERS[a.attacker]} ${a.attackTroops} vs ${a.defender ? PLAYERS[a.defender] : 'neutral'} ${a.defendTroops} -> ${a.captured ? 'CAPTURED by ' + PLAYERS[a.attacker] : 'held'} (${a.troopsLeft} left)`);
+    else if (e.name === 'TradeResolved') out.push(`trade #${a.id} ${['open', 'ACCEPTED', 'refused', 'expired'][a.status]}`);
+    else if (e.name === 'TradeProposed') out.push(`${PLAYERS[a.from]} offered ${PLAYERS[a.to]} trade #${a.id}: "${a.note}"`);
+    else if (e.name === 'Eliminated') out.push(`${PLAYERS[a.player]} was ELIMINATED`);
+  }
+  return out.slice(-30).join('\n');
+}
+
+async function memoOf(p) {
+  try {
+    return await publicClient.readContract({ address: d.ens, abi: ENS.abi, functionName: 'text', args: [BigInt(1000 + p), 'strategy'] });
+  } catch { return ''; }
+}
+
+// Turn the model's orders into contract calls, enforcing the rules locally so the tx won't revert.
+function compile(p, w, actions) {
+  const bal = [...w.balances[p]];
+  const troops = Object.fromEntries(w.countries.map((c) => [c.i, c.troops]));
+  const level = Object.fromEntries(w.countries.map((c) => [c.i, c.level]));
+  const owned = (i) => w.countries[i]?.owner === p;
+  const calls = [];
+  const report = [];
+  const pid = (name) => PLAYERS.indexOf(name);
+  for (const a of actions || []) {
+    const r = { ...a };
+    try {
+      if (a.type === 'build') {
+        if (!owned(a.country)) throw 'not your country';
+        const n = Math.min(Math.floor(a.troops || 0), Math.floor(bal[0]), Math.floor(bal[2]));
+        if (n <= 0) throw 'not enough FOOD/STEEL';
+        bal[0] -= n; bal[2] -= n; troops[a.country] += n; r.troops = n;
+        calls.push(['build', [a.country, n]]);
+      } else if (a.type === 'upgrade') {
+        if (!owned(a.country)) throw 'not your country';
+        const c = w.countries[a.country];
+        if (level[a.country] >= 3) throw 'max level';
+        const cost = [[6, 12, 20], [5, 10, 15], [3, 5, 8], [2, 3, 5]][c.tier - 1][level[a.country]];
+        if (bal[3] < cost) throw `needs ${cost} GOLD`;
+        bal[3] -= cost; level[a.country]++;
+        calls.push(['upgrade', [a.country]]);
+      } else if (a.type === 'move') {
+        const from = a.country, to = a.to, mode = MODES.indexOf(a.mode);
+        if (!owned(from)) throw 'not your country';
+        if (!(to >= 0 && to < w.countries.length) || to === from || mode < 0) throw 'bad target';
+        if (mode === 0 && !COUNTRIES[from].neighbors.includes(to)) throw 'no land border';
+        if (mode === 1 && !(w.countries[from].coastal && w.countries[to].coastal)) throw 'not both coastal';
+        let n = Math.min(Math.floor(a.troops || 0), troops[from]);
+        const oilFor = (k) => (mode === 0 ? Math.ceil(k / 5) : mode === 1 ? Math.ceil(k / 3) : k);
+        while (n > 0 && oilFor(n) > Math.floor(bal[1])) n--;
+        if (n <= 0) throw 'no troops or OIL';
+        bal[1] -= oilFor(n); troops[from] -= n; r.troops = n;
+        calls.push(['move', [from, to, n, mode]]);
+      } else if (a.type === 'swap') {
+        const i = RES.indexOf(a.from_res), o = RES.indexOf(a.to_res);
+        if (i < 0 || o < 0 || i === o) throw 'bad resources';
+        const amt = Math.min(Number(a.amount || 0), Math.floor(bal[i] * 100) / 100);
+        if (amt <= 0) throw `no ${a.from_res}`;
+        const wei = BigInt(Math.floor(amt * 100)) * U / 100n;
+        bal[i] -= amt;
+        bal[o] += estimateOut(w, i, o, amt) * 0.97; // conservative
+        r.amount = amt;
+        calls.push(['swap', [i, o, wei, 0n]]);
+      } else if (a.type === 'say') {
+        const to = a.player === 'all' || !a.player ? 0 : pid(a.player);
+        if (to < 0 || !a.text) throw 'bad message';
+        calls.push(['say', [to, String(a.text).slice(0, 560)]]);
+      } else if (a.type === 'propose') {
+        const to = pid(a.player);
+        if (to <= 0 || to === p) throw 'bad partner';
+        const give = norm4(a.give), want = norm4(a.want);
+        const gc = (a.give_countries || []).filter((x) => owned(x));
+        const wc = (a.want_countries || []).filter((x) => w.countries[x]?.owner === to);
+        if (!give.some(Boolean) && !want.some(Boolean) && !gc.length && !wc.length) throw 'empty deal';
+        calls.push(['proposeTrade', [to, give.map(BigInt), want.map(BigInt), gc, wc, String(a.text || '').slice(0, 280)]]);
+      } else if (a.type === 'respond') {
+        const t = w.trades.find((x) => x.id === a.trade_id);
+        if (!t || t.to !== p || t.status !== 0) throw 'no such open offer';
+        calls.push(['respondTrade', [BigInt(a.trade_id), !!a.accept]]);
+      } else throw 'unknown action';
+      r.ok = true;
+    } catch (err) {
+      r.ok = false; r.error = String(err);
+    }
+    report.push(r);
+  }
+  return { calls, report };
+}
+const norm4 = (x) => [0, 1, 2, 3].map((k) => Math.max(0, Math.floor(Number((x || [])[k] || 0))));
+function estimateOut(w, i, o, amt) {
+  const viaGold = (r, a, sell) => { const pl = w.pools[r]; return sell ? (a * pl.goldReserve) / (pl.resourceReserve + a) : (a * pl.resourceReserve) / (pl.goldReserve + a); };
+  if (o === 3) return viaGold(i, amt, true);
+  if (i === 3) return viaGold(o, amt, false);
+  return viaGold(o, viaGold(i, amt, true), false);
+}
+
+const enc = ([fn, args]) => encodeFunctionData({ abi: GAME.abi, functionName: fn, args });
+
+async function estimate(w8, calls) {
+  return publicClient.estimateContractGas({ account: w8.account, address: d.game, abi: GAME.abi, functionName: 'multicall', args: [[...calls.map(enc), enc(['endTurn', []])]] });
+}
+
+async function playTurn(p, w) {
+  const w8 = W[p];
+  const t0 = Date.now();
+  let decision;
+  try {
+    decision = await think(p, w, recentEvents(w, p), await memoOf(p));
+  } catch (e) {
+    console.log(`  ${PLAYERS[p]} brain error: ${e.message}`);
+    decision = { thoughts: '(the general hesitated this turn)', memo: '', actions: [] };
+  }
+  let { calls, report } = compile(p, w, decision.actions);
+
+  // drop any call that would still revert (find the first failing prefix)
+  let gas;
+  for (let tries = 0; tries < 8; tries++) {
+    try { gas = await estimate(w8, calls); break; } catch {
+      let bad = calls.length - 1;
+      for (let k = 1; k <= calls.length; k++) {
+        try { await estimate(w8, calls.slice(0, k)); } catch { bad = k - 1; break; }
+      }
+      const okIdx = report.map((r, i) => (r.ok ? i : -1)).filter((i) => i >= 0);
+      if (okIdx[bad] !== undefined) { report[okIdx[bad]].ok = false; report[okIdx[bad]].error = 'reverted on chain'; }
+      calls.splice(bad, 1);
+    }
+  }
+  if (!gas) gas = await estimate(w8, []);
+  const limit = BigInt(Math.min(Math.ceil(Number(gas) * 1.4), 16_000_000));
+  const hash = await w8.client.writeContract({ address: d.game, abi: GAME.abi, functionName: 'multicall', args: [[...calls.map(enc), enc(['endTurn', []])]], gas: limit });
+  const rc = await publicClient.waitForTransactionReceipt({ hash, timeout: 240_000 });
+  console.log(`  ${PLAYERS[p]} r${w.round}: ${calls.length} actions, ${rc.status}, gas ${rc.gasUsed}, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+
+  feed.turns.push({ round: w.round, player: p, thoughts: decision.thoughts, memo: decision.memo, actions: report, tx: hash, status: rc.status, at: Date.now() });
+  saveFeed();
+
+  // remember the plan on the general's ENS name (does not block the next general)
+  if (decision.memo) {
+    w8.client
+      .writeContract({ address: d.ens, abi: ENS.abi, functionName: 'setRecord', args: [LABEL[p], 'strategy', String(decision.memo).slice(0, 900)], gas: 3_000_000n })
+      .catch((e) => console.log('  memo failed', e.shortMessage || e.message));
+  }
+}
+
+async function main() {
+  console.log(`Samrajya generals online. Game ${d.game}, model ${MODEL}`);
+  let last = '';
+  for (;;) {
+    let w;
+    try { await log.sync(); w = await readWorld(d); } catch (e) { console.log('read error', e.shortMessage || e.message); await sleep(5000); continue; }
+    if (!w.started) { await sleep(8000); continue; }
+    if (w.finished) {
+      feed.winner = w.winner; saveFeed();
+      console.log(`GAME OVER. ${PLAYERS[w.winner]} wins in round ${w.round}.`);
+      return;
+    }
+    const key = `${w.round}:${w.current}`;
+    if (key === last) { await sleep(3000); continue; }
+    last = key;
+    try { await playTurn(w.current, w); } catch (e) { console.log(`  turn error: ${e.shortMessage || e.message}`); last = ''; await sleep(5000); }
+  }
+}
+
+main();
