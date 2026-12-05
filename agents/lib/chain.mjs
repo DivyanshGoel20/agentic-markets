@@ -93,7 +93,8 @@ export async function batch(w, items) {
       gas = BigInt(Math.min(Math.ceil(Number(gas) * BUFFER), Number(CAP)));
       hash = await w.client.writeContract({ address: it.address, abi: it.abi, functionName: it.functionName, args: it.args || [], value: it.value, gas, nonce });
     } else {
-      hash = await w.client.sendTransaction({ to: it.to, value: it.value, gas: 21000n, nonce });
+      gas = await publicClient.estimateGas({ account: w.account, to: it.to, value: it.value });
+      hash = await w.client.sendTransaction({ to: it.to, value: it.value, gas: BigInt(Math.ceil(Number(gas) * BUFFER)), nonce });
     }
     nonce++;
     sent.push({ it, hash });

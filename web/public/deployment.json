@@ -1,0 +1,22 @@
+{
+  "game": "0x0134a68e1f2511276eee0eb82615d94e78a16cd5",
+  "bank": "0xa93fc2c4ebbf8c83ed36bd6f6e51b8b5016e443d",
+  "hook": "0x25427B5c65c6Ec8738e2b7e775Db3b93d8068880",
+  "ens": "0xf2f09418c6ab6caa906e62c3d7a7b6c3a3d1a7b5",
+  "resolver": "0x41ff8aea26bef087c9d4ca0442a3a9b0db763074",
+  "userRegistry": "0x8B5F49900bF8A1e91C13D104F05f9A93d507A534",
+  "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+  "ensName": "samrajya.eth",
+  "food": "0xee6e060edb55081e2236b5500f1d9999184082bd",
+  "oil": "0x780b03cc4768c2964427b38a2620aaf9619deb73",
+  "steel": "0x2f4c5ad543c01e6e00318e080f4416182aa89b95",
+  "gold": "0xad7053ca544911ee97943367926db2608e0fb5e2",
+  "agents": [
+    "0x390a212CBB1d4346438B27aFedADcdecA3E48263",
+    "0x3F3cAe621591fe59E4bFfBA2F4Aa6BcADa5db256",
+    "0x074D46D936145c33d7f566837463384463d9674f",
+    "0x1C088CE79f913E8c8B81997F604B4080abFF8DD8"
+  ],
+  "admin": "0x14faeE0C475d51C738eCB0382b4b3e902032b1f9",
+  "block": 12278249
+}
