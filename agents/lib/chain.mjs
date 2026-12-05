@@ -27,7 +27,7 @@ export const deploymentsPath = path.join(ROOT, 'contracts/deployments/sepolia.js
 export const loadDeployment = () => JSON.parse(fs.readFileSync(deploymentsPath));
 
 const BUFFER = 1.35;
-const CAP = 16_000_000n; // per-transaction gas cap on Sepolia
+const CAP = 99_000_000n; // per-transaction gas cap on Sepolia (raised to 100M by Glamsterdam)
 
 // Sends one transaction with a gas limit taken from Sepolia's own estimate (plus a buffer).
 export async function send(w, { address, abi, functionName, args = [], value }, label = functionName) {
@@ -93,8 +93,8 @@ export async function batch(w, items) {
       gas = BigInt(Math.min(Math.ceil(Number(gas) * BUFFER), Number(CAP)));
       hash = await w.client.writeContract({ address: it.address, abi: it.abi, functionName: it.functionName, args: it.args || [], value: it.value, gas, nonce });
     } else {
-      gas = await publicClient.estimateGas({ account: w.account, to: it.to, value: it.value });
-      hash = await w.client.sendTransaction({ to: it.to, value: it.value, gas: BigInt(Math.ceil(Number(gas) * BUFFER)), nonce });
+      gas = await publicClient.estimateGas({ account: w.account, to: it.to, value: it.value, data: it.data });
+      hash = await w.client.sendTransaction({ to: it.to, value: it.value, data: it.data, gas: BigInt(Math.ceil(Number(gas) * BUFFER)), nonce });
     }
     nonce++;
     sent.push({ it, hash });

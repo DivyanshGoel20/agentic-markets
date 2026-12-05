@@ -65,6 +65,7 @@ contract SamrajyaNames {
     event NameOwed(uint16 indexed country, address indexed newOwner);
 
     mapping(uint16 => address) public pendingOwner; // owner the ENS name should move to
+    mapping(address => address) public holderFor; // player (Bloxchain vault) -> wallet that holds its ENS names
 
     error NotAdmin();
     error NotGame();
@@ -107,12 +108,22 @@ contract SamrajyaNames {
     function registerCountries(uint16 from, uint16 to) external onlyAdmin {
         for (uint16 c = from; c < to; c++) {
             uint8 o = game.country(c).owner;
-            _register(countryLabel[c], o == 0 ? address(this) : game.agents(o));
+            _register(countryLabel[c], o == 0 ? address(this) : _holder(game.agents(o)));
         }
     }
 
     function registerGenerals() external onlyAdmin {
-        for (uint256 p = 1; p <= 4; p++) _register(generalLabel[p], game.agents(p));
+        for (uint256 p = 1; p <= 4; p++) _register(generalLabel[p], _holder(game.agents(p)));
+    }
+
+    /// @notice A vault can't receive ERC-1155 name tokens, so each player's names are held by its general's wallet.
+    function setHolders(address[] calldata players, address[] calldata holders) external onlyAdmin {
+        for (uint256 i; i < players.length; i++) holderFor[players[i]] = holders[i];
+    }
+
+    function _holder(address player) internal view returns (address h) {
+        h = holderFor[player];
+        if (h == address(0)) h = player;
     }
 
     // ------------------------------------------------------------- game hook
@@ -120,7 +131,7 @@ contract SamrajyaNames {
     function countryOwnerChanged(uint16 c, address newOwner) external {
         if (msg.sender != address(game)) revert NotGame();
         if (c >= countryLabel.length) return;
-        pendingOwner[c] = newOwner == address(0) ? address(this) : newOwner;
+        pendingOwner[c] = newOwner == address(0) ? address(this) : _holder(newOwner);
         emit NameOwed(c, pendingOwner[c]);
     }
 
