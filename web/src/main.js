@@ -306,11 +306,18 @@ function renderFeed() {
     const evs = byTx.get(t.tx) || [];
     const msgs = evs.filter((e) => e.name === 'Message');
     const deals = evs.filter((e) => e.name === 'TradeProposed');
-    const lines = evs.filter((e) => !['Message', 'TradeProposed'].includes(e.name)).map(eventLine).filter(Boolean);
+    const mineEv = (e) => !(e.name === 'Battle' && Number(e.a.attacker) !== t.player);
+    const lines = evs.filter((e) => !['Message', 'TradeProposed'].includes(e.name) && mineEv(e)).map(eventLine).filter(Boolean);
+    const arrivals = evs.filter((e) => !mineEv(e));
     let html = `<div class="entry thought" style="--c:${COLOR[t.player]}"><div class="head">${PLAYERS[t.player]} · round ${t.round}<small><a href="https://sepolia.etherscan.io/tx/${t.tx}" target="_blank" rel="noopener">tx</a></small></div><div class="body">${esc(t.thoughts)}</div>${lines.length ? `<ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>` : ''}</div>`;
     for (const m of msgs) html += `<div class="entry msg" style="--c:${COLOR[m.a.from]}"><div class="head">${PLAYERS[m.a.from]} → ${Number(m.a.to) ? PLAYERS[m.a.to] : 'all'}</div><div class="body">${esc(m.a.text)}</div></div>`;
     for (const d of deals) html += `<div class="entry msg" style="--c:${COLOR[d.a.from]}"><div class="head">Deal #${d.a.id} · ${PLAYERS[d.a.from]} → ${PLAYERS[d.a.to]}</div><div class="body">${esc(d.a.note || 'An offer')}</div><ul><li>gives ${dealSide(d.a.give, d.a.giveCountries)}</li><li>wants ${dealSide(d.a.want, d.a.wantCountries)}</li></ul></div>`;
     cards.push(html);
+    const byP = {};
+    for (const e of arrivals) (byP[e.a.attacker] ||= []).push(e);
+    for (const [p, list] of Object.entries(byP)) {
+      cards.push(`<div class="entry battle" style="--c:${COLOR[p]}"><div class="head">${PLAYERS[p]}'s armies arrive</div><ul>${list.map((e) => `<li>${eventLine(e)}</li>`).join('')}</ul></div>`);
+    }
   }
   const start = events.find((e) => e.name === 'GameStarted');
   if (start) cards.unshift(`<div class="entry"><div class="head">The game begins</div><div class="body">Turn order: ${start.a.order.map((p) => PLAYERS[p]).join(', ')}${Number(start.a.maxRounds) ? ` · ${start.a.maxRounds} rounds` : ''}</div></div>`);
