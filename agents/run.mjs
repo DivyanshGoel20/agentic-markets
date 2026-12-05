@@ -21,7 +21,7 @@ const ADMIN = wallet(process.env.SEPOLIA_PRIVATE_KEY);
 let syncQueue = Promise.resolve();
 // Move ENS names of countries that changed hands in this receipt (runs in the background, one at a time).
 function syncNames(rc) {
-  const ids = new Set();
+  const ids = new Set(rc.ids || []);
   for (const l of rc.logs) {
     if (l.address.toLowerCase() !== d.game.toLowerCase()) continue;
     try { const ev = decodeEventLog({ abi: GAME.abi, data: l.data, topics: l.topics }); if (ev.eventName === 'CountryOwner') ids.add(Number(ev.args.country)); } catch {}
@@ -162,6 +162,7 @@ async function playTurn(p, w) {
     decision = { thoughts: '(the general hesitated this turn)', memo: '', actions: [] };
   }
   let { calls, report } = compile(p, w, decision.actions);
+  if (decision.thoughts) calls.unshift(['note', [String(decision.thoughts).slice(0, 1200)]]), report.unshift({ type: 'note', ok: true });
 
   // drop any call that would still revert (find the first failing prefix)
   let gas;
@@ -194,8 +195,19 @@ async function playTurn(p, w) {
   }
 }
 
+// Settle any ENS names still owed to a conqueror (e.g. after a restart).
+async function sweepNames() {
+  const owed = [];
+  for (let c = 0; c < COUNTRIES.length; c++) {
+    const p = await publicClient.readContract({ address: d.ens, abi: ENS.abi, functionName: 'pendingOwner', args: [c] });
+    if (p !== '0x0000000000000000000000000000000000000000') owed.push(c);
+  }
+  if (owed.length) syncNames({ logs: [], ids: owed });
+}
+
 async function main() {
   console.log(`Samrajya generals online. Game ${d.game}, model ${MODEL}`);
+  sweepNames().catch(() => {});
   let last = '';
   for (;;) {
     let w;

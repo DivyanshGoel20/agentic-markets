@@ -43,7 +43,7 @@ const A = {
   Names: artifact('SamrajyaNames'),
   Resolver: artifact('SamrajyaResolver'),
 };
-const FACETS = [['Facets', 'SetupFacet'], ['Facets', 'ActionFacet'], ['Facets', 'DiplomacyFacet'], ['Facets', 'ViewFacet']];
+const FACETS = [['Facets', 'SetupFacet'], ['Facets', 'ActionFacet'], ['Facets', 'DiplomacyFacet'], ['Facets', 'ViewFacet'], ['Facets', 'ChronicleFacet']];
 
 async function main() {
   const lh = BigInt(keccak256(toBytes(label)));

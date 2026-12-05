@@ -236,3 +236,13 @@ contract ViewFacet is GameBase {
     function trade(uint256 id) external view returns (Trade memory) { return _trades[id]; }
     function tradeCount() external view returns (uint256) { return _trades.length; }
 }
+
+/// @notice The general's reasoning for its turn, recorded on-chain so anyone can replay the war.
+contract ChronicleFacet is GameBase {
+    event Thought(uint32 indexed round, uint8 indexed player, string text);
+
+    function note(string calldata text) external onTurn {
+        if (bytes(text).length > 1200) revert BadInput();
+        emit Thought(s_round, _current(), text);
+    }
+}

@@ -199,7 +199,7 @@ contract SamrajyaTest is Test {
         address a = _agent();
         uint16 c = _owned(game.current())[0];
         bytes[] memory calls = new bytes[](3);
-        calls[0] = abi.encodeCall(ISamrajya.say, (0, "Hello world, I come in peace."));
+        calls[0] = abi.encodeCall(ISamrajya.note, ("I will take the world."));
         calls[1] = abi.encodeCall(ISamrajya.build, (c, 2));
         calls[2] = abi.encodeCall(ISamrajya.endTurn, ());
         vm.prank(a);

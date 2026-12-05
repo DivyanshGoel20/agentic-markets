@@ -2,7 +2,7 @@
 pragma solidity ^0.8.26;
 
 import {Samrajya} from "../src/Samrajya.sol";
-import {SetupFacet, ActionFacet, DiplomacyFacet, ViewFacet} from "../src/Facets.sol";
+import {SetupFacet, ActionFacet, DiplomacyFacet, ViewFacet, ChronicleFacet} from "../src/Facets.sol";
 import {Resource} from "../src/Resource.sol";
 
 /// @notice Deploys the Samrajya router with its four facets wired in (used by tests).
@@ -13,6 +13,9 @@ library GameDeployer {
         game.setFacet(address(new ActionFacet()), actionSelectors());
         game.setFacet(address(new DiplomacyFacet()), diplomacySelectors());
         game.setFacet(address(new ViewFacet()), viewSelectors());
+        bytes4[] memory n = new bytes4[](1);
+        n[0] = ChronicleFacet.note.selector;
+        game.setFacet(address(new ChronicleFacet()), n);
     }
 
     function setupSelectors() internal pure returns (bytes4[] memory s) {

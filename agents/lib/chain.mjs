@@ -66,7 +66,7 @@ export async function rawSend(w, { to, data, value }, label) {
 export function gameAbi() {
   const seen = new Set();
   const out = [];
-  for (const [f, n] of [['Samrajya', 'Samrajya'], ['Facets', 'SetupFacet'], ['Facets', 'ActionFacet'], ['Facets', 'DiplomacyFacet'], ['Facets', 'ViewFacet']]) {
+  for (const [f, n] of [['Samrajya', 'Samrajya'], ['Facets', 'SetupFacet'], ['Facets', 'ActionFacet'], ['Facets', 'DiplomacyFacet'], ['Facets', 'ViewFacet'], ['Facets', 'ChronicleFacet']]) {
     for (const x of artifact(f, n).abi) {
       if (x.type === 'constructor' || x.type === 'fallback') continue;
       const k = x.type + ':' + x.name + '(' + (x.inputs || []).map((i) => i.type).join(',') + ')';

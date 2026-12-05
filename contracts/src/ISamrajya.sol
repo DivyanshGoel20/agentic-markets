@@ -25,6 +25,7 @@ interface ISamrajya {
         returns (uint256);
     function respondTrade(uint256 id, bool accept) external;
     function endTurn() external;
+    function note(string calldata text) external;
     // views
     function admin() external view returns (address);
     function tokens(uint256 i) external view returns (address);

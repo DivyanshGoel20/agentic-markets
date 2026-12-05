@@ -228,7 +228,7 @@ async function readWorld() {
   };
 }
 
-const EVT = new Set(['Message', 'TradeProposed', 'TradeResolved', 'Battle', 'ArmySent', 'Built', 'Upgraded', 'Swapped', 'GameStarted', 'GameOver', 'Eliminated']);
+const EVT = new Set(['Thought', 'Message', 'TradeProposed', 'TradeResolved', 'Battle', 'ArmySent', 'Built', 'Upgraded', 'Swapped', 'GameStarted', 'GameOver', 'Eliminated']);
 const evAbi = abi.game.filter((x) => x.type === 'event' && EVT.has(x.name));
 async function syncEvents() {
   const head = await client.getBlockNumber();
@@ -251,6 +251,7 @@ async function loadFeed() {
 function renderGenerals() {
   const lastThought = {};
   for (const t of feed.turns) lastThought[t.player] = t.thoughts;
+  for (const e of events) if (e.name === 'Thought') lastThought[Number(e.a.player)] = e.a.text;
   $('#generals').innerHTML = [1, 2, 3, 4].map((p) => {
     const mine = state ? state.countries.filter((c) => c.owner === p) : [];
     const income = mine.reduce((s, c) => s + (5 - c.tier) + c.level, 0);
@@ -301,7 +302,10 @@ function renderFeed() {
   for (const e of events) { if (!byTx.has(e.tx)) byTx.set(e.tx, []); byTx.get(e.tx).push(e); }
   const cards = [];
   const seenTx = new Set();
-  for (const t of feed.turns) {
+  const turns = new Map(feed.turns.map((t) => [t.tx, t]));
+  for (const e of events) if (e.name === 'Thought' && !turns.has(e.tx)) turns.set(e.tx, { round: Number(e.a.round), player: Number(e.a.player), thoughts: e.a.text, tx: e.tx, block: e.block });
+  const ordered = [...turns.values()].sort((x, y) => x.round - y.round || (x.block ?? 0) - (y.block ?? 0));
+  for (const t of ordered) {
     seenTx.add(t.tx);
     const evs = byTx.get(t.tx) || [];
     const msgs = evs.filter((e) => e.name === 'Message');
