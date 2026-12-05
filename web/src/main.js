@@ -470,6 +470,7 @@ layoutMap();
 renderGenerals();
 await tick();
 setInterval(tick, 4000);
+{ const cd = new URLSearchParams(location.search).get('card'); if (cd) { const c = countries.find((x) => x.id === cd); if (c) openCard(c.i); } }
 { const f = new URLSearchParams(location.search).get('focus'); if (f) { const c = countries.find((x) => x.id === f); if (c) { svg.call(zoomer.transform, zoomIdentity.translate(W / 2 - 3.4 * feats[c.i].px[0], H / 2 - 3.4 * feats[c.i].px[1]).scale(3.4)); } } }
 // gentle bob for marching units
 (function bob(t) { svg.selectAll('g.bob').attr('transform', `translate(0,${Math.sin(t / 300) * 1.6})`); requestAnimationFrame(bob); })(0);

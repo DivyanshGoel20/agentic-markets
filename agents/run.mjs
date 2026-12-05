@@ -6,6 +6,8 @@ import path from 'node:path';
 import { encodeFunctionData, decodeEventLog } from 'viem';
 import { ROOT, publicClient, wallet } from './lib/chain.mjs';
 import { readWorld, EventLog, dep, GAME, ENS, RESOLVER, COUNTRIES, RES, PLAYERS, MODES } from './lib/world.mjs';
+import { artifact } from './lib/chain.mjs';
+const ARMIES = artifact('SamrajyaArmies');
 import { think, MODEL } from './lib/brain.mjs';
 
 const d = dep();
@@ -17,18 +19,32 @@ const FEED_FILES = [path.join(ROOT, 'web/public/feed.json'), path.join(ROOT, 'da
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const log = new EventLog(d);
-const ADMIN = wallet(process.env.SEPOLIA_PRIVATE_KEY);
+const ADMIN = wallet(process.env.KEEPER_KEY || process.env.SEPOLIA_PRIVATE_KEY); // keeper: settles ENS names
 let syncQueue = Promise.resolve();
 // Move ENS names of countries that changed hands in this receipt (runs in the background, one at a time).
 function syncNames(rc) {
   const ids = new Set(rc.ids || []);
+  const armyIds = new Set(rc.armyIds || []);
   for (const l of rc.logs) {
     if (l.address.toLowerCase() !== d.game.toLowerCase()) continue;
-    try { const ev = decodeEventLog({ abi: GAME.abi, data: l.data, topics: l.topics }); if (ev.eventName === 'CountryOwner') ids.add(Number(ev.args.country)); } catch {}
+    try {
+      const ev = decodeEventLog({ abi: GAME.abi, data: l.data, topics: l.topics });
+      if (ev.eventName === 'CountryOwner') ids.add(Number(ev.args.country));
+      if (['ArmySent', 'Battle', 'Reinforced'].includes(ev.eventName)) armyIds.add(ev.args.id ?? ev.args.armyId);
+    } catch {}
   }
-  if (!ids.size) return;
   const list = [...ids];
   syncQueue = syncQueue.then(async () => {
+    // armies on the march become armyN.<general>.samrajya.eth; arrived armies are retired
+    if (d.armies && armyIds.size) {
+      try {
+        const args = [[...armyIds].map(BigInt)];
+        const est = await publicClient.estimateContractGas({ account: ADMIN.account, address: d.armies, abi: ARMIES.abi, functionName: 'sync', args });
+        const h = await ADMIN.client.writeContract({ address: d.armies, abi: ARMIES.abi, functionName: 'sync', args, gas: BigInt(Math.min(Math.ceil(Number(est) * 1.4), 16_000_000)) });
+        await publicClient.waitForTransactionReceipt({ hash: h });
+        console.log(`  ens: armies ${[...armyIds].join(', ')} synced`);
+      } catch (e) { console.log('  army names failed', e.shortMessage || e.message); }
+    }
     for (let i = 0; i < list.length; i += 4) {
       const part = list.slice(i, i + 4);
       try {
@@ -202,7 +218,8 @@ async function sweepNames() {
     const p = await publicClient.readContract({ address: d.ens, abi: ENS.abi, functionName: 'pendingOwner', args: [c] });
     if (p !== '0x0000000000000000000000000000000000000000') owed.push(c);
   }
-  if (owed.length) syncNames({ logs: [], ids: owed });
+  const [, pendingIds] = await publicClient.readContract({ address: d.game, abi: GAME.abi, functionName: 'pendingArmies' });
+  syncNames({ logs: [], ids: owed, armyIds: pendingIds.map(Number) });
 }
 
 async function main() {
