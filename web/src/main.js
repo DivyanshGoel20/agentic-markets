@@ -188,6 +188,7 @@ function drawOverlays() {
     .attr('stroke-dasharray', (a) => (a.mode === 1 ? '2 6' : a.mode === 2 ? '9 6' : '5 5')).attr('stroke-linecap', 'round').attr('opacity', 0.85);
   svg.select('#armies').selectAll('g.army').data(arm, (a) => a.id).join('g').attr('class', 'army')
     .attr('transform', (a) => `translate(${a.at[0]},${a.at[1]})`)
+    .on('mousemove', (ev, a) => armyTip(ev, a)).on('mouseleave', hideTip)
     .html((a) => `<g class="bob">${unitShape(a.mode, COLOR[a.owner])}</g><g transform="translate(15,-16)"><rect x="-12" y="-9" width="24" height="17" rx="4" fill="#f4e8cc" stroke="${COLOR[a.owner]}" stroke-width="1.6"/><text y="4" text-anchor="middle" fill="#2a1c10">${a.troops}</text></g>`);
 }
 
@@ -403,6 +404,14 @@ function showTip(ev, i) {
   tip.style.top = `${ev.clientY - rect.top + 14}px`;
 }
 function hideTip() { $('#tooltip').hidden = true; }
+function armyTip(ev, a) {
+  const tip = $('#tooltip');
+  tip.hidden = false;
+  tip.innerHTML = `<b>army${a.id}.${PLAYERS[a.owner].toLowerCase()}.${esc(dep.ensName)}</b><br>${a.troops} ${PLAYERS[a.owner]} troops ${MODE[a.mode]}<br>${esc(cname(a.from))} → ${esc(cname(a.to))}, arrives round ${a.arriveRound}`;
+  const rect = board.getBoundingClientRect();
+  tip.style.left = `${Math.min(ev.clientX - rect.left + 14, rect.width - 270)}px`;
+  tip.style.top = `${ev.clientY - rect.top + 14}px`;
+}
 
 async function openCard(i) {
   const C = countries[i];
