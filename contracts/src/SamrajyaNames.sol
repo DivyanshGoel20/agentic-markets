@@ -62,6 +62,9 @@ contract SamrajyaNames {
 
     event OrdersSet(uint256 indexed entity, string key, string value);
     event NameMoved(uint16 indexed country, address indexed newOwner);
+    event NameOwed(uint16 indexed country, address indexed newOwner);
+
+    mapping(uint16 => address) public pendingOwner; // owner the ENS name should move to
 
     error NotAdmin();
     error NotGame();
@@ -116,12 +119,25 @@ contract SamrajyaNames {
     /// @notice Called by the game whenever a country changes hands: the ENS name moves with it.
     function countryOwnerChanged(uint16 c, address newOwner) external {
         if (msg.sender != address(game)) revert NotGame();
-        if (address(registry) == address(0) || c >= countryLabel.length) return;
-        string memory label = countryLabel[c];
-        uint256 lh = uint256(keccak256(bytes(label)));
-        try registry.unregister(lh) {} catch {}
-        _register(label, newOwner == address(0) ? address(this) : newOwner);
-        emit NameMoved(c, newOwner);
+        if (c >= countryLabel.length) return;
+        pendingOwner[c] = newOwner == address(0) ? address(this) : newOwner;
+        emit NameOwed(c, pendingOwner[c]);
+    }
+
+    /// @notice Moves ENS names to their new rulers. Conquest only records the new owner (cheap, never
+    /// blocks a turn); anyone can then settle the names. The game runner calls this after every turn.
+    function sync(uint16[] calldata cs) external {
+        for (uint256 i; i < cs.length; i++) {
+            uint16 c = cs[i];
+            address want = pendingOwner[c];
+            if (want == address(0)) continue;
+            pendingOwner[c] = address(0);
+            string memory label = countryLabel[c];
+            uint256 lh = uint256(keccak256(bytes(label)));
+            try registry.unregister(lh) {} catch {}
+            _register(label, want);
+            emit NameMoved(c, want);
+        }
     }
 
     function _register(string memory label, address owner) internal {

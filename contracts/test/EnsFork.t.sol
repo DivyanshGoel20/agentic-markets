@@ -66,6 +66,9 @@ contract EnsForkTest is Test {
         uint16 owned;
         for (uint16 c; c < 175; c++) if (game.country(c).owner == 1) { owned = c; break; }
         string memory cl = ens.countryLabel(owned);
+        uint16[] memory toSync = new uint16[](1);
+        toSync[0] = owned;
+        ens.sync(toSync);
         assertEq(IPermissionedRegistry(reg).ownerOf(_tokenOf(reg, cl)), agents[0]);
 
         // resolve live records through the Universal Resolver

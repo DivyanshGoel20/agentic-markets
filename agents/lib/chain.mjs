@@ -61,3 +61,17 @@ export async function rawSend(w, { to, data, value }, label) {
   console.log(`  ✓ ${label}  gas ${r.gasUsed}`);
   return r;
 }
+
+// The game's full ABI: router + every facet (the router forwards facet calls).
+export function gameAbi() {
+  const seen = new Set();
+  const out = [];
+  for (const [f, n] of [['Samrajya', 'Samrajya'], ['Facets', 'SetupFacet'], ['Facets', 'ActionFacet'], ['Facets', 'DiplomacyFacet'], ['Facets', 'ViewFacet']]) {
+    for (const x of artifact(f, n).abi) {
+      if (x.type === 'constructor' || x.type === 'fallback') continue;
+      const k = x.type + ':' + x.name + '(' + (x.inputs || []).map((i) => i.type).join(',') + ')';
+      if (!seen.has(k)) { seen.add(k); out.push(x); }
+    }
+  }
+  return out;
+}

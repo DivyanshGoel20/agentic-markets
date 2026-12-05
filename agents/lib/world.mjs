@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseAbi } from 'viem';
-import { ROOT, publicClient, artifact, loadDeployment } from './chain.mjs';
+import { ROOT, publicClient, artifact, loadDeployment, gameAbi } from './chain.mjs';
 
 export const COUNTRIES = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/countries.json')));
 export const RES = ['FOOD', 'OIL', 'STEEL', 'GOLD'];
@@ -11,9 +11,10 @@ export const MODES = ['land', 'sea', 'air'];
 export const TIER = ['', 'superpower', 'major', 'medium', 'small'];
 const U = 10n ** 18n;
 
-export const GAME = artifact('Samrajya');
+export const GAME = { abi: gameAbi() };
 export const BANK = artifact('Bank');
-export const ENS = artifact('SamrajyaENS');
+export const ENS = artifact('SamrajyaNames');
+export const RESOLVER = artifact('SamrajyaResolver');
 const erc20 = parseAbi(['function balanceOf(address) view returns (uint256)']);
 
 export function dep() {

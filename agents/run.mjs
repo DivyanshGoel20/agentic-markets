@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encodeFunctionData } from 'viem';
 import { ROOT, publicClient, wallet } from './lib/chain.mjs';
-import { readWorld, EventLog, dep, GAME, ENS, COUNTRIES, RES, PLAYERS, MODES } from './lib/world.mjs';
+import { readWorld, EventLog, dep, GAME, ENS, RESOLVER, COUNTRIES, RES, PLAYERS, MODES } from './lib/world.mjs';
 import { think, MODEL } from './lib/brain.mjs';
 
 const d = dep();
@@ -37,7 +37,7 @@ function recentEvents(w, p) {
 
 async function memoOf(p) {
   try {
-    return await publicClient.readContract({ address: d.ens, abi: ENS.abi, functionName: 'text', args: [BigInt(1000 + p), 'strategy'] });
+    return await publicClient.readContract({ address: d.resolver, abi: RESOLVER.abi, functionName: 'text', args: [BigInt(1000 + p), 'strategy'] });
   } catch { return ''; }
 }
 

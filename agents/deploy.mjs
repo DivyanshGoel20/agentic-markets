@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encodeAbiParameters, keccak256, toBytes, encodePacked, getContractAddress, concat, pad, toHex, parseEther, parseAbi, decodeEventLog } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { ROOT, publicClient, wallet, artifact, deploymentsPath, send, deploy, rawSend } from './lib/chain.mjs';
+import { ROOT, publicClient, wallet, artifact, deploymentsPath, send, deploy, rawSend, gameAbi } from './lib/chain.mjs';
+import { toFunctionSelector } from 'viem';
 
 const POOL_MANAGER = '0xE03A1074c86CFeDd5C142C4F04F1a1536e203543';
 const CREATE2 = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
@@ -37,9 +38,12 @@ const A = {
   Resource: artifact('Resource'),
   Bank: artifact('Bank'),
   GateHook: artifact('GateHook'),
-  Samrajya: artifact('Samrajya'),
-  SamrajyaENS: artifact('SamrajyaENS'),
+  Router: artifact('Samrajya'),
+  Samrajya: { abi: gameAbi() },
+  Names: artifact('SamrajyaNames'),
+  Resolver: artifact('SamrajyaResolver'),
 };
+const FACETS = [['Facets', 'SetupFacet'], ['Facets', 'ActionFacet'], ['Facets', 'DiplomacyFacet'], ['Facets', 'ViewFacet']];
 
 async function main() {
   const lh = BigInt(keccak256(toBytes(label)));
@@ -65,7 +69,13 @@ async function main() {
   }
   await rawSend(me, { to: CREATE2, data: concat([salt, init]) }, `GateHook ${hook}`);
 
-  const game = await deploy(me, A.Samrajya, [tokens], 'Samrajya');
+  const game = await deploy(me, A.Router, [tokens], 'Samrajya router');
+  for (const [file, name] of FACETS) {
+    const f = artifact(file, name);
+    const addr = await deploy(me, f, [], name);
+    const sels = f.abi.filter((x) => x.type === 'function').map((x) => toFunctionSelector(x));
+    await send(me, { address: game, abi: A.Router.abi, functionName: 'setFacet', args: [addr, sels] }, `route ${sels.length} fns -> ${name}`);
+  }
   for (const t of tokens) {
     for (const op of [game, bank, me.account.address]) {
       await send(me, { address: t, abi: A.Resource.abi, functionName: 'setOperator', args: [op, true] }, `operator ${op.slice(0, 8)} on ${t.slice(0, 8)}`);
@@ -88,11 +98,12 @@ async function main() {
   await send(me, { address: game, abi: A.Samrajya.abi, functionName: 'setPlayers', args: [agents, ['Red', 'Green', 'Blue', 'Yellow']] }, 'setPlayers');
 
   console.log('ensv2');
-  const ens = await deploy(me, A.SamrajyaENS, [game, label], 'SamrajyaENS');
+  const ens = await deploy(me, A.Names, [game, label], 'SamrajyaNames');
+  const resolver = await deploy(me, A.Resolver, [game, ens], 'SamrajyaResolver');
   for (let s = 0; s < flat.ids.length; s += 60) {
-    await send(me, { address: ens, abi: A.SamrajyaENS.abi, functionName: 'addCountryLabels', args: [flat.ids.slice(s, s + 60)] }, `labels ${s}`);
+    await send(me, { address: ens, abi: A.Names.abi, functionName: 'addCountryLabels', args: [flat.ids.slice(s, s + 60)] }, `labels ${s}`);
   }
-  await send(me, { address: ens, abi: A.SamrajyaENS.abi, functionName: 'setGeneralLabels', args: [['red', 'green', 'blue', 'yellow']] }, 'general labels');
+  await send(me, { address: ens, abi: A.Names.abi, functionName: 'setGeneralLabels', args: [['red', 'green', 'blue', 'yellow']] }, 'general labels');
 
   const ops = (1n << 0n) | (1n << 12n) | (1n << 16n); // REGISTRAR | UNREGISTER | RENEW
   const all = ops | (1n << 8n) | (1n << 20n) | (1n << 24n); // + SET_PARENT, SET_SUBREGISTRY, SET_RESOLVER
@@ -111,15 +122,15 @@ async function main() {
   console.log('  registry', registry);
   try { await send(me, { address: registry, abi: userRegistryAbi, functionName: 'setParent', args: [ETH_REGISTRY, label] }, 'setParent'); } catch (e) { console.log('  (setParent skipped)', e.shortMessage || e.message); }
   await send(me, { address: ETH_REGISTRY, abi: ethRegistryAbi, functionName: 'setSubregistry', args: [lh, registry] }, 'samrajya.eth -> registry');
-  await send(me, { address: ETH_REGISTRY, abi: ethRegistryAbi, functionName: 'setResolver', args: [lh, ens] }, 'samrajya.eth -> resolver');
-  await send(me, { address: ens, abi: A.SamrajyaENS.abi, functionName: 'setRegistry', args: [registry, expiry] }, 'ens.setRegistry');
-  await send(me, { address: ens, abi: A.SamrajyaENS.abi, functionName: 'registerGenerals' }, 'generals');
+  await send(me, { address: ETH_REGISTRY, abi: ethRegistryAbi, functionName: 'setResolver', args: [lh, resolver] }, 'samrajya.eth -> resolver');
+  await send(me, { address: ens, abi: A.Names.abi, functionName: 'setRegistry', args: [registry, expiry, resolver] }, 'ens.setRegistry');
+  await send(me, { address: ens, abi: A.Names.abi, functionName: 'registerGenerals' }, 'generals');
 
   let step = 10;
   for (let c = 0; c < flat.ids.length; ) {
     const e = Math.min(c + step, flat.ids.length);
     try {
-      await send(me, { address: ens, abi: A.SamrajyaENS.abi, functionName: 'registerCountries', args: [c, e] }, `country names ${c}-${e}`);
+      await send(me, { address: ens, abi: A.Names.abi, functionName: 'registerCountries', args: [c, e] }, `country names ${c}-${e}`);
       c = e;
     } catch (err) {
       if (step === 1) throw err;
@@ -136,7 +147,7 @@ async function main() {
   }
 
   const block = await publicClient.getBlockNumber();
-  const out = { game, bank, hook, ens, userRegistry: registry, poolManager: POOL_MANAGER, ensName: `${label}.eth`, food: tokens[0], oil: tokens[1], steel: tokens[2], gold: tokens[3], agents, admin: me.account.address, block: Number(block) };
+  const out = { game, bank, hook, ens, resolver, userRegistry: registry, poolManager: POOL_MANAGER, ensName: `${label}.eth`, food: tokens[0], oil: tokens[1], steel: tokens[2], gold: tokens[3], agents, admin: me.account.address, block: Number(block) };
   fs.mkdirSync(path.dirname(deploymentsPath), { recursive: true });
   fs.writeFileSync(deploymentsPath, JSON.stringify(out, null, 2));
   console.log('done', out);
