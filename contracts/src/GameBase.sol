@@ -42,6 +42,8 @@ abstract contract GameBase {    // ---------------------------------------------
         uint8 owner; // 0 neutral, 1..4 player
         bool coastal;
         uint32 troops;
+        int16 lat; // centi-degrees
+        int16 lon;
     }
 
     struct Army {
@@ -58,7 +60,8 @@ abstract contract GameBase {    // ---------------------------------------------
         uint8 from;
         uint8 to;
         uint32 round;
-        uint8 status; // 0 open, 1 accepted, 2 rejected, 3 expired/failed
+        uint8 status; // 0 open, 1 accepted, 2 rejected, 3 expired/failed, 4 closing (land deal cooling off)
+        uint32 closeRound;
         uint256[4] give;
         uint256[4] want;
         uint16[] giveCountries;
@@ -91,6 +94,8 @@ abstract contract GameBase {    // ---------------------------------------------
     uint256[] internal _pending; // army ids still travelling
     Trade[] internal _trades;
     mapping(bytes4 => address) internal _facetOf; // router dispatch table
+    mapping(uint8 => uint32) internal s_lastAttack; // round of a player's last attack (one per turn)
+    uint256[] internal _closing; // land deals waiting out their cooling-off round
 
     // ---------------------------------------------------------------- events
     event GameStarted(uint8[4] order, uint32 maxRounds);
@@ -108,6 +113,8 @@ abstract contract GameBase {    // ---------------------------------------------
     event TradeResolved(uint256 indexed id, uint8 status);
     event Eliminated(uint8 indexed player, uint32 round);
     event GameOver(uint8 indexed winner, uint32 round);
+    event WarDeclared(uint256 indexed armyId, uint8 indexed attacker, uint8 indexed defender, uint16 country, uint32 strikeRound);
+    event DealClosing(uint256 indexed id, uint32 closeRound);
 
     // ---------------------------------------------------------------- errors
     error NotAdmin();
@@ -118,6 +125,7 @@ abstract contract GameBase {    // ---------------------------------------------
     error MaxLevel();
     error Unreachable();
     error GameNotLive();
+    error OneAttackPerTurn();
 
 
     modifier onlyAdmin() {
@@ -198,6 +206,18 @@ abstract contract GameBase {    // ---------------------------------------------
             }
         }
         while (_pending.length > w) _pending.pop();
+        if (s_finished) return;
+        w = 0;
+        for (uint256 i; i < _closing.length; i++) {
+            uint256 id = _closing[i];
+            Trade storage t = _trades[id];
+            if (t.from == p && s_round >= t.closeRound) {
+                _settleTrade(id, t);
+            } else {
+                _closing[w++] = id;
+            }
+        }
+        while (_closing.length > w) _closing.pop();
         if (s_finished) return;
 
         uint256[4] memory inc;
@@ -295,6 +315,81 @@ abstract contract GameBase {    // ---------------------------------------------
         for (uint256 i; i < t.giveCountries.length; i++) if (_countries[t.giveCountries[i]].owner != t.from) return false;
         for (uint256 i; i < t.wantCountries.length; i++) if (_countries[t.wantCountries[i]].owner != t.to) return false;
         return true;
+    }
+
+    /// @dev Completes a trade if both sides can still deliver, otherwise marks it failed.
+    function _settleTrade(uint256 id, Trade storage t) internal {
+        if (!_canSettle(t)) {
+            t.status = 3;
+            emit TradeResolved(id, 3);
+            return;
+        }
+        address a = s_agents[t.from];
+        address b = s_agents[t.to];
+        for (uint8 r; r < 4; r++) {
+            if (t.give[r] > 0) s_tokens[r].move(a, b, t.give[r] * U);
+            if (t.want[r] > 0) s_tokens[r].move(b, a, t.want[r] * U);
+        }
+        for (uint256 i; i < t.giveCountries.length; i++) _setOwner(t.giveCountries[i], t.to);
+        for (uint256 i; i < t.wantCountries.length; i++) _setOwner(t.wantCountries[i], t.from);
+        t.status = 1;
+        emit TradeResolved(id, 1);
+        _checkElimination(t.from);
+        _checkElimination(t.to);
+    }
+
+    // ---------------------------------------------------------------- travel
+    /// @notice Approximate distance in km between two countries' centres.
+    function _distanceKm(uint16 a, uint16 b) internal view returns (uint256) {
+        Country storage ca = _countries[a];
+        Country storage cb = _countries[b];
+        int256 dlat = int256(cb.lat) - int256(ca.lat);
+        int256 dlon = int256(cb.lon) - int256(ca.lon);
+        if (dlon > 18000) dlon -= 36000;
+        if (dlon < -18000) dlon += 36000;
+        int256 mean = (int256(ca.lat) + int256(cb.lat)) / 2;
+        if (mean < 0) mean = -mean;
+        uint16[19] memory cosT = [1000, 996, 985, 966, 940, 906, 866, 819, 766, 707, 643, 574, 500, 423, 342, 259, 174, 87, 0];
+        int256 x = (dlon * int256(uint256(cosT[uint256(mean) / 500]))) / 1000;
+        uint256 d2 = uint256(dlat * dlat + x * x);
+        uint256 d = _sqrt(d2); // centi-degrees
+        return (d * 1112) / 1000;
+    }
+
+    function _sqrt(uint256 x) internal pure returns (uint256 y) {
+        if (x == 0) return 0;
+        y = x;
+        uint256 z = (x + 1) / 2;
+        while (z < y) {
+            y = z;
+            z = (x / z + z) / 2;
+        }
+    }
+
+    /// @notice Whether troops can go from `from` to `to` by `mode`, and how many rounds it takes (0 = this turn).
+    /// Land: bordering countries only, instant. Sea: coastal target; a landlocked start marches to a coastal
+    /// neighbour first (+1 round); <1500 km this turn, <5000 km next round, else 2 rounds. Air: anywhere,
+    /// <3000 km this turn, else next round.
+    function _travel(uint16 from, uint16 to, uint8 mode) internal view returns (bool ok, uint32 rounds) {
+        if (mode == LAND) return ((s_landMask[from] >> to) & 1 == 1, 0);
+        uint256 km = _distanceKm(from, to);
+        if (mode == AIR) return (true, km < 3000 ? 0 : 1);
+        if (!_countries[to].coastal) return (false, 0);
+        rounds = km < 1500 ? 0 : km < 5000 ? 1 : 2;
+        if (!_countries[from].coastal) {
+            uint256 m = s_landMask[from];
+            bool port;
+            for (uint16 i; m != 0 && i < s_countryCount; i++) {
+                if (m & 1 == 1 && _countries[i].coastal) {
+                    port = true;
+                    break;
+                }
+                m >>= 1;
+            }
+            if (!port) return (false, 0);
+            rounds += 1;
+        }
+        ok = true;
     }
 
     function _doctrine(uint8 p, bytes4 action, uint256 a, uint256 b, uint256 c) internal view {

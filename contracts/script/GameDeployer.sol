@@ -44,7 +44,7 @@ library GameDeployer {
     }
 
     function viewSelectors() internal pure returns (bytes4[] memory s) {
-        s = new bytes4[](27);
+        s = new bytes4[](30);
         s[0] = ViewFacet.admin.selector;
         s[1] = ViewFacet.tokens.selector;
         s[2] = ViewFacet.bank.selector;
@@ -72,5 +72,8 @@ library GameDeployer {
         s[24] = ViewFacet.armyCount.selector;
         s[25] = ViewFacet.trade.selector;
         s[26] = ViewFacet.tradeCount.selector;
+        s[27] = ViewFacet.attackedThisRound.selector;
+        s[28] = ViewFacet.distanceKm.selector;
+        s[29] = ViewFacet.travel.selector;
     }
 }

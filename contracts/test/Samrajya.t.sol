@@ -54,16 +54,22 @@ contract SamrajyaTest is Test {
         uint256[] memory res = vm.parseJsonUintArray(json, ".res");
         bool[] memory coastal = vm.parseJsonBoolArray(json, ".coastal");
         bytes32[] memory mask = vm.parseJsonBytes32Array(json, ".mask");
+        int256[] memory lat = vm.parseJsonIntArray(json, ".lat");
+        int256[] memory lon = vm.parseJsonIntArray(json, ".lon");
         uint256 n = tier.length;
         uint8[] memory a = new uint8[](n);
         uint8[] memory b = new uint8[](n);
         uint256[] memory m = new uint256[](n);
+        int16[] memory la = new int16[](n);
+        int16[] memory lo = new int16[](n);
         for (uint256 i; i < n; i++) {
+            la[i] = int16(lat[i]);
+            lo[i] = int16(lon[i]);
             a[i] = uint8(tier[i]);
             b[i] = uint8(res[i]);
             m[i] = uint256(mask[i]);
         }
-        game.addCountries(a, b, coastal, m);
+        game.addCountries(a, b, coastal, m, la, lo);
     }
 
     function _agent() internal view returns (address) {
@@ -80,7 +86,7 @@ contract SamrajyaTest is Test {
     }
 
     function test_setup() public view {
-        assertEq(game.countryCount(), 175);
+        assertEq(game.countryCount(), 198);
         for (uint8 p = 1; p <= 4; p++) assertEq(_owned(p).length, 5);
         assertEq(game.round(), 1);
         // the first player already collected income
@@ -177,6 +183,13 @@ contract SamrajyaTest is Test {
         }
         vm.prank(game.agents(q));
         game.respondTrade(id, true);
+        // land deals cool off for a round, then close at the start of the seller's next turn
+        assertEq(game.trade(id).status, 4);
+        assertEq(game.country(give).owner, p);
+        while (!(game.current() == p && game.round() >= game.trade(id).closeRound)) {
+            vm.prank(_agent());
+            game.endTurn();
+        }
         assertEq(game.country(give).owner, q);
         assertEq(game.trade(id).status, 1);
     }
@@ -214,6 +227,69 @@ contract SamrajyaTest is Test {
         }
         assertTrue(game.finished());
         assertGt(game.winner(), 0);
+    }
+
+    function test_travelTimes() public view {
+        uint16 nepal = 75;
+        uint16 india = 120;
+        uint16 guatemala = 128;
+        (bool ok, uint32 r) = game.travel(nepal, india, 0);
+        assertTrue(ok);
+        assertEq(r, 0, "neighbours by land: this turn");
+        (ok,) = game.travel(nepal, guatemala, 0);
+        assertFalse(ok, "no land route");
+        (ok, r) = game.travel(nepal, guatemala, 2);
+        assertTrue(ok);
+        assertEq(r, 1, "air to the far side: next round");
+        (ok, r) = game.travel(nepal, guatemala, 1);
+        assertTrue(ok);
+        assertEq(r, 3, "landlocked: march to the coast, then a long voyage");
+        assertGt(game.distanceKm(nepal, guatemala), 13000);
+    }
+
+    function test_oneAttackPerTurnAndInstantNeighbourStrike() public {
+        uint8 p = game.current();
+        address a = game.agents(p);
+        uint16[] memory mine = _owned(p);
+        t[0].mint(a, 200 * U);
+        t[1].mint(a, 200 * U);
+        t[2].mint(a, 200 * U);
+        vm.startPrank(a);
+        game.build(mine[0], 60);
+        // first attack: by air to a neutral small country -> fine
+        uint16 target1 = type(uint16).max;
+        uint16 target2 = type(uint16).max;
+        for (uint16 j; j < 198; j++) {
+            if (game.country(j).owner == 0 && game.country(j).tier == 4) {
+                if (target1 == type(uint16).max) target1 = j;
+                else { target2 = j; break; }
+            }
+        }
+        game.move(mine[0], target1, 20, 2);
+        vm.expectRevert(GameBase.OneAttackPerTurn.selector);
+        game.move(mine[0], target2, 20, 2);
+        // reinforcing your own land is not an attack
+        game.move(mine[0], mine[1], 5, 2);
+        vm.stopPrank();
+    }
+
+    function test_warOnAGeneralIsDeclaredForNextRound() public {
+        uint8 p = game.current();
+        address a = game.agents(p);
+        uint8 q = p == 1 ? 2 : 1;
+        uint16 enemy = _owned(q)[0];
+        uint16 mine = _owned(p)[0];
+        t[1].mint(a, 200 * U);
+        t[0].mint(a, 200 * U);
+        t[2].mint(a, 200 * U);
+        vm.startPrank(a);
+        game.build(mine, 50);
+        game.move(mine, enemy, 50, 2);
+        vm.stopPrank();
+        (GameBase.Army[] memory arm,) = game.pendingArmies();
+        assertEq(arm.length, 1, "war is pending, not instant");
+        assertGe(arm[0].arriveRound, game.round() + 1);
+        assertEq(game.country(enemy).owner, q);
     }
 
     function _one(uint16 x) internal pure returns (uint16[] memory a) {

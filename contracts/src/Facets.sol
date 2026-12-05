@@ -15,14 +15,14 @@ contract SetupFacet is GameBase {
     }
 
     /// @notice Load countries in batches, in data order (ids are 0..n-1).
-    function addCountries(uint8[] calldata tier, uint8[] calldata res, bool[] calldata coastal, uint256[] calldata mask)
+    function addCountries(uint8[] calldata tier, uint8[] calldata res, bool[] calldata coastal, uint256[] calldata mask, int16[] calldata lat, int16[] calldata lon)
         external
         onlyAdmin
     {
         if (s_started) revert BadInput();
         for (uint256 i; i < tier.length; i++) {
             uint16 id = s_countryCount++;
-            _countries[id] = Country(tier[i], res[i], 0, NEUTRAL, coastal[i], _neutralGarrison(tier[i]));
+            _countries[id] = Country(tier[i], res[i], 0, NEUTRAL, coastal[i], _neutralGarrison(tier[i]), lat[i], lon[i]);
             s_landMask[id] = mask[i];
         }
     }
@@ -52,7 +52,7 @@ contract SetupFacet is GameBase {
                     rnd = uint256(keccak256(abi.encode(rnd, p, r, tries)));
                     c = uint16(rnd % s_countryCount);
                     Country storage cc = _countries[c];
-                    if (cc.owner == NEUTRAL && cc.tier != 1 && (r == 4 || cc.res == r)) break;
+                    if (cc.owner == NEUTRAL && (r == 4 || cc.res == r)) break;
                 }
                 _setOwner(c, p);
                 _countries[c].troops = 5;
@@ -109,16 +109,26 @@ contract ActionFacet is GameBase {
         if (src.owner != p) revert NotOwner();
         if (n == 0 || from == to || to >= s_countryCount || mode > AIR) revert BadInput();
         if (src.troops < n) revert NotEnoughTroops();
-        if (mode == LAND && (s_landMask[from] >> to) & 1 == 0) revert Unreachable();
-        if (mode == SEA && !(src.coastal && _countries[to].coastal)) revert Unreachable();
+        (bool ok, uint32 rounds) = _travel(from, to, mode);
+        if (!ok) revert Unreachable();
+        uint8 target = _countries[to].owner;
+        if (target != p) {
+            // one attack per turn
+            if (s_lastAttack[p] == s_round) revert OneAttackPerTurn();
+            s_lastAttack[p] = s_round;
+            // declared war: a strike on another general is announced and lands no sooner than next round
+            if (target != NEUTRAL && rounds == 0) rounds = 1;
+        }
         uint256 oil = _oilCost(mode, n);
-        _doctrine(p, this.move.selector, to, n, oil);
         s_tokens[OIL].burn(msg.sender, oil * U);
         src.troops -= n;
-        uint32 arrive = s_round + (mode == SEA ? 2 : 1);
+        uint32 arrive = s_round + rounds;
         s_armies.push(Army(p, mode, from, to, n, arrive, false));
-        _pending.push(s_armies.length - 1);
-        emit ArmySent(s_armies.length - 1, p, from, to, n, mode, arrive, oil);
+        uint256 id = s_armies.length - 1;
+        emit ArmySent(id, p, from, to, n, mode, arrive, oil);
+        if (target != p && target != NEUTRAL) emit WarDeclared(id, p, target, to, arrive);
+        if (rounds == 0) _arrive(id, s_armies[id]);
+        else _pending.push(id);
     }
 
     /// @notice Trade with the bank: a Uniswap v4 swap between resources (amounts in wei units).
@@ -176,19 +186,15 @@ contract DiplomacyFacet is GameBase {
             emit TradeResolved(id, 3);
             return;
         }
-        _doctrine(p, this.respondTrade.selector, id, t.wantCountries.length, 0);
-        address a = s_agents[t.from];
-        address b = s_agents[t.to];
-        for (uint8 r; r < 4; r++) {
-            if (t.give[r] > 0) s_tokens[r].move(a, b, t.give[r] * U);
-            if (t.want[r] > 0) s_tokens[r].move(b, a, t.want[r] * U);
+        if (t.giveCountries.length + t.wantCountries.length > 0) {
+            // land changes hands only after a public cooling-off round
+            t.status = 4;
+            t.closeRound = s_round + 1;
+            _closing.push(id);
+            emit DealClosing(id, t.closeRound);
+            return;
         }
-        for (uint256 i; i < t.giveCountries.length; i++) _setOwner(t.giveCountries[i], t.to);
-        for (uint256 i; i < t.wantCountries.length; i++) _setOwner(t.wantCountries[i], t.from);
-        t.status = 1;
-        emit TradeResolved(id, 1);
-        _checkElimination(t.from);
-        _checkElimination(t.to);
+        _settleTrade(id, t);
     }
 
     function endTurn() external onTurn {
@@ -235,6 +241,15 @@ contract ViewFacet is GameBase {
     function armyCount() external view returns (uint256) { return s_armies.length; }
     function trade(uint256 id) external view returns (Trade memory) { return _trades[id]; }
     function tradeCount() external view returns (uint256) { return _trades.length; }
+    function attackedThisRound(uint8 p) external view returns (bool) { return s_lastAttack[p] == s_round; }
+    function distanceKm(uint16 a, uint16 b) external view returns (uint256) { return _distanceKm(a, b); }
+
+    /// @notice Can troops go from `from` to `to` by `mode`, how many rounds until they land, and the oil per troop count.
+    function travel(uint16 from, uint16 to, uint8 mode) external view returns (bool ok, uint32 rounds) {
+        (ok, rounds) = _travel(from, to, mode);
+        uint8 t = _countries[to].owner;
+        if (ok && t != NEUTRAL && t != _countries[from].owner && rounds == 0) rounds = 1;
+    }
 }
 
 /// @notice The general's reasoning for its turn, recorded on-chain so anyone can replay the war.

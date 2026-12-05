@@ -10,7 +10,7 @@ interface ISamrajya {
     function multicall(bytes[] calldata calls) external returns (bytes[] memory);
     // setup
     function setWiring(IBank bank_, ITerritoryNames names_, IDoctrine doctrine_) external;
-    function addCountries(uint8[] calldata tier, uint8[] calldata res, bool[] calldata coastal, uint256[] calldata mask) external;
+    function addCountries(uint8[] calldata tier, uint8[] calldata res, bool[] calldata coastal, uint256[] calldata mask, int16[] calldata lat, int16[] calldata lon) external;
     function setPlayers(address[4] calldata agents_, string[4] calldata labels_) external;
     function start(uint32 maxRounds_, uint256 seed) external;
     function forceEndTurn() external;
@@ -54,4 +54,7 @@ interface ISamrajya {
     function armyCount() external view returns (uint256);
     function trade(uint256 id) external view returns (GameBase.Trade memory);
     function tradeCount() external view returns (uint256);
+    function attackedThisRound(uint8 p) external view returns (bool);
+    function distanceKm(uint16 a, uint16 b) external view returns (uint256);
+    function travel(uint16 from, uint16 to, uint8 mode) external view returns (bool ok, uint32 rounds);
 }

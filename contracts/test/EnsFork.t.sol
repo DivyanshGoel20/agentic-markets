@@ -106,17 +106,23 @@ contract EnsForkTest is Test {
         uint256[] memory res = vm.parseJsonUintArray(json, ".res");
         bool[] memory coastal = vm.parseJsonBoolArray(json, ".coastal");
         bytes32[] memory mask = vm.parseJsonBytes32Array(json, ".mask");
+        int256[] memory lat = vm.parseJsonIntArray(json, ".lat");
+        int256[] memory lon = vm.parseJsonIntArray(json, ".lon");
         string[] memory ids = vm.parseJsonStringArray(json, ".ids");
         uint256 n = tier.length;
         uint8[] memory a = new uint8[](n);
         uint8[] memory b = new uint8[](n);
         uint256[] memory m = new uint256[](n);
+        int16[] memory la = new int16[](n);
+        int16[] memory lo = new int16[](n);
         for (uint256 i; i < n; i++) {
+            la[i] = int16(lat[i]);
+            lo[i] = int16(lon[i]);
             a[i] = uint8(tier[i]);
             b[i] = uint8(res[i]);
             m[i] = uint256(mask[i]);
         }
-        game.addCountries(a, b, coastal, m);
+        game.addCountries(a, b, coastal, m, la, lo);
         ens.addCountryLabels(ids);
     }
 

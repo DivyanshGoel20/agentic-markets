@@ -4,8 +4,23 @@ import fs from 'node:fs';
 import { feature, neighbors } from 'topojson-client';
 import { geoCentroid, geoArea } from 'd3-geo';
 
-const topo = JSON.parse(fs.readFileSync(new URL('../data/countries-110m.json', import.meta.url)));
-const SKIP = new Set(['Antarctica', 'Fr. S. Antarctic Lands']);
+const topo = JSON.parse(fs.readFileSync(new URL('../data/countries-50m.json', import.meta.url)));
+const SKIP = new Set(['Antarctica', 'Siachen Glacier']);
+// territories are drawn as part of the country that governs them
+const MERGE = {
+  Greenland: 'Denmark', 'Faeroe Is.': 'Denmark',
+  'Puerto Rico': 'United States of America', Guam: 'United States of America', 'N. Mariana Is.': 'United States of America', 'U.S. Virgin Is.': 'United States of America', 'American Samoa': 'United States of America',
+  'Fr. Polynesia': 'France', 'New Caledonia': 'France', 'Wallis and Futuna Is.': 'France', 'St-Martin': 'France', 'St-Barthélemy': 'France', 'St. Pierre and Miquelon': 'France', 'Fr. S. Antarctic Lands': 'France',
+  'Hong Kong': 'China', Macao: 'China',
+  Bermuda: 'United Kingdom', 'Cayman Is.': 'United Kingdom', 'British Virgin Is.': 'United Kingdom', Anguilla: 'United Kingdom', Montserrat: 'United Kingdom', 'Turks and Caicos Is.': 'United Kingdom', 'Falkland Is.': 'United Kingdom', 'S. Geo. and the Is.': 'United Kingdom', 'Saint Helena': 'United Kingdom', 'Pitcairn Is.': 'United Kingdom', 'Br. Indian Ocean Ter.': 'United Kingdom', 'Isle of Man': 'United Kingdom', Jersey: 'United Kingdom', Guernsey: 'United Kingdom',
+  Aruba: 'Netherlands', 'Curaçao': 'Netherlands', 'Sint Maarten': 'Netherlands',
+  'Åland': 'Finland',
+  'Norfolk Island': 'Australia', 'Indian Ocean Ter.': 'Australia', 'Ashmore and Cartier Is.': 'Australia', 'Heard I. and McDonald Is.': 'Australia',
+  'Cook Is.': 'New Zealand', Niue: 'New Zealand',
+  'N. Cyprus': 'Cyprus', Somaliland: 'Somalia',
+};
+// countries too small for the map data: drawn as a marker at this point
+const EXTRA = { Tuvalu: [179.2, -8.5] };
 
 // tier: 1 superpower, 2 major, 3 medium, 4 small.  resource: F food, O oil, S steel, G gold
 const T = {
@@ -49,17 +64,23 @@ const T = {
   'N. Cyprus': [4, 'F'], Cyprus: [4, 'G'], Djibouti: [4, 'S'], Somaliland: [4, 'G'], Rwanda: [4, 'G'],
   'Bosnia and Herz.': [4, 'S'], Macedonia: [4, 'G'], Montenegro: [4, 'G'], Kosovo: [4, 'S'], 'Trinidad and Tobago': [4, 'O'],
   'S. Sudan': [4, 'O'],
+  Singapore: [3, 'G'], Bahrain: [4, 'O'], Monaco: [4, 'G'], Liechtenstein: [4, 'G'], Malta: [4, 'G'], Andorra: [4, 'G'], 'San Marino': [4, 'G'],
+  Vatican: [4, 'G'], Maldives: [4, 'F'], Mauritius: [4, 'F'], Seychelles: [4, 'F'], 'Cabo Verde': [4, 'F'], Comoros: [4, 'F'],
+  'São Tomé and Principe': [4, 'F'], Barbados: [4, 'F'], 'Antigua and Barb.': [4, 'G'], Dominica: [4, 'F'], Grenada: [4, 'F'], 'Saint Lucia': [4, 'F'],
+  'St. Kitts and Nevis': [4, 'G'], 'St. Vin. and Gren.': [4, 'F'], Samoa: [4, 'F'], Tonga: [4, 'F'], Kiribati: [4, 'F'], 'Marshall Is.': [4, 'S'],
+  Micronesia: [4, 'F'], Palau: [4, 'G'], Nauru: [4, 'S'], Tuvalu: [4, 'F'],
 };
 
 const DISPLAY = {
   'United States of America': 'United States', 'Dem. Rep. Congo': 'DR Congo', 'Central African Rep.': 'Central African Republic',
   'Dominican Rep.': 'Dominican Republic', 'Eq. Guinea': 'Equatorial Guinea', 'Bosnia and Herz.': 'Bosnia and Herzegovina',
   'S. Sudan': 'South Sudan', 'W. Sahara': 'Western Sahara', 'Falkland Is.': 'Falkland Islands', 'Solomon Is.': 'Solomon Islands',
-  'N. Cyprus': 'Northern Cyprus', Macedonia: 'North Macedonia',
+  Macedonia: 'North Macedonia', 'Antigua and Barb.': 'Antigua and Barbuda', 'St. Kitts and Nevis': 'Saint Kitts and Nevis', 'St. Vin. and Gren.': 'Saint Vincent', 'Marshall Is.': 'Marshall Islands', 'São Tomé and Principe': 'São Tomé and Príncipe', Vatican: 'Vatican City',
 };
 const SLUG = {
   'United States of America': 'usa', 'United Kingdom': 'uk', 'United Arab Emirates': 'uae', 'Dem. Rep. Congo': 'drcongo',
   'Central African Rep.': 'centralafrica', "Côte d'Ivoire": 'ivorycoast', 'Bosnia and Herz.': 'bosnia', eSwatini: 'eswatini',
+  'Antigua and Barb.': 'antigua', 'St. Kitts and Nevis': 'stkitts', 'St. Vin. and Gren.': 'stvincent', 'São Tomé and Principe': 'saotome', 'Marshall Is.': 'marshallislands',
 };
 const slug = (n) => SLUG[n] || n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 
@@ -80,19 +101,34 @@ const labelPoint = (f) => {
   return geoCentroid(best);
 };
 
-const kept = [];
-geoms.forEach((g, i) => { if (!SKIP.has(g.properties.name)) kept.push(i); });
-const newIdx = new Map(kept.map((oi, ni) => [oi, ni]));
+const nameIdx = new Map(geoms.map((g, i) => [g.properties.name, i]));
+const sovereign = geoms.map((g, i) => i).filter((i) => !SKIP.has(geoms[i].properties.name) && !MERGE[geoms[i].properties.name]);
+const parts = new Map(sovereign.map((i) => [i, [i]]));
+for (const [t, owner] of Object.entries(MERGE)) if (nameIdx.has(t)) parts.get(nameIdx.get(owner)).push(nameIdx.get(t));
+const ownerOf = new Map();
+for (const [i, ps] of parts) for (const j of ps) ownerOf.set(j, i);
+const order = [...sovereign.map((i) => geoms[i].properties.name), ...Object.keys(EXTRA)];
+const newIdx = new Map(sovereign.map((oi, ni) => [oi, ni]));
 const missing = [];
-const out = kept.map((oi, ni) => {
-  const g = geoms[oi], name = g.properties.name, t = T[name];
+const out = order.map((name, ni) => {
+  const t = T[name];
   if (!t) missing.push(name);
   const [tier, res] = t || [4, 'F'];
+  if (EXTRA[name]) {
+    const [lon, lat] = EXTRA[name];
+    return { i: ni, id: slug(name), name: DISPLAY[name] || name, geoName: name, geoParts: [], tier, res, coastal: true, neighbors: [], label: [lon, lat], point: true };
+  }
+  const oi = sovereign[ni];
+  const nbs = new Set();
+  let isCoastal = false;
+  for (const j of parts.get(oi)) {
+    for (const k of nb[j]) { const o = ownerOf.get(k); if (o !== undefined && o !== oi) nbs.add(newIdx.get(o)); }
+    if (coastal(geoms[j])) isCoastal = true;
+  }
   const [lon, lat] = labelPoint(feats[oi]);
   return {
-    i: ni, id: slug(name), name: DISPLAY[name] || name, geoName: name, iso: g.id, tier, res,
-    coastal: coastal(g), neighbors: nb[oi].filter((j) => newIdx.has(j)).map((j) => newIdx.get(j)),
-    label: [Math.round(lon * 100) / 100, Math.round(lat * 100) / 100],
+    i: ni, id: slug(name), name: DISPLAY[name] || name, geoName: name, geoParts: parts.get(oi).map((j) => geoms[j].properties.name), iso: geoms[oi].id, tier, res,
+    coastal: isCoastal, neighbors: [...nbs].sort((a, b) => a - b), label: [Math.round(lon * 100) / 100, Math.round(lat * 100) / 100],
   };
 });
 if (missing.length) console.warn('no tier/resource for:', missing.join(', '));
