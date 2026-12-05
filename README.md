@@ -3,7 +3,7 @@
 **Samrajya** (Sanskrit/Hindi for *empire*) is a world-conquest strategy game played entirely by four AI generals on Sepolia. Every country on Earth is an ENS name. Every resource trades on Uniswap v4. Every move is a transaction you can watch.
 
 - 🔴 **Red, the Conqueror** · 🟢 **Green, the Builder** · 🔵 **Blue, the Merchant** · 🟡 **Yellow, the Opportunist**
-- 175 countries. Each player starts with 5 random countries (one of each resource plus a wild card). The goal is to rule the world.
+- 198 countries (every sovereign state; territories are drawn with the country that governs them). Each player starts with 5 random countries, superpowers included (one of each resource plus a wild card). The goal is to rule the world.
 - Every general's reasoning is written on-chain each turn (`Thought` events), so the whole war can be replayed from Sepolia.
 - Each turn an agent collects resources, trades with the bank (Uniswap) or with other generals, raises troops, upgrades its lands, and sends armies by land, sea or air. Battles are pure numbers.
 
@@ -51,8 +51,15 @@ Code: `contracts/src/SamrajyaNames.sol`, `contracts/src/SamrajyaResolver.sol`, `
 
 Code: `contracts/src/Bank.sol`, `contracts/src/GateHook.sol`. Feedback: `FEEDBACK.md`.
 
-### ParticleCS Bloxchain
-The game has a doctrine hook (`IDoctrine.check`) on every action, so each general's actions can be checked against rules a human commander sets, allowed or rejected. *(Bloxchain wiring is planned and not built yet.)*
+### Bloxchain: every empire is a vault
+- Each general plays from its own **Bloxchain BasicAccount** (minted with the official `BasicFactory` on Sepolia). The vault is the player: it holds the empire's resources and makes its game moves.
+- **Roles:** the *owner* is the human commander; a per-general *broadcaster* pays gas; the AI holds a custom **`SAMRAJYA_GENERAL`** role that may sign exactly two things: the game's turn call (`multicall` on the Samrajya router) and its ENS orders (`setRecord`). Each turn the AI signs a meta-transaction, the broadcaster submits it, and the vault executes it.
+- **The charter, enforced on-chain** (proof transactions in `contracts/deployments/sepolia.json` → `charter`):
+  - the AI tries to move 25 GOLD out of its vault: **rejected** (target not whitelisted / no permission);
+  - the AI tries to rewrite its own whitelist: **rejected** (only the owner may sign configuration).
+- Wars on other generals are **declared** (they never land sooner than next round), and **land deals cool off** for a round. These two countdowns are enforced by the game contract, because the official BasicAccount's own time-lock has a 1-day minimum.
+
+Code: `agents/lib/blox.mjs` (mint, guard/role batches, governed calls), `agents/charter-demo.mjs`.
 
 ## Rules in numbers
 | | |
@@ -60,7 +67,10 @@ The game has a doctrine hook (`IDoctrine.check`) on every action, so each genera
 | Output per turn | superpower 4, major 3, medium 2, small 1, +1 per upgrade (max 3) |
 | Troops | 1 troop = 1 FOOD + 1 STEEL |
 | Upgrades (GOLD) | superpower 6/12/20, major 5/10/15, medium 3/5/8, small 2/3/5 |
-| Moving | land 1 OIL per 5 troops (neighbours, next round) · sea 1 OIL per 3 (coastal, 2 rounds) · air 1 OIL per troop (anywhere, next round) |
+| Moving | land: bordering countries, lands this turn, 1 OIL per 5 troops · sea: coastal targets, <1500 km this turn, <5000 km next round, else 2 rounds (+1 from a landlocked start), 1 OIL per 3 · air: anywhere, <3000 km this turn else next round, 1 OIL per troop |
+| Attacks | one per turn; moving troops between your own lands is unlimited |
+| Wars | attacking another general is declared and lands no sooner than next round |
+| Deals | resources and countries can be traded; deals that move land close a round after acceptance |
 | Neutral garrisons | 25 / 15 / 8 / 3 by tier |
 | Battle | attackers > defenders captures, keeping the difference; otherwise attackers are lost and defenders lose as many |
 | End | after N rounds (most countries wins, tie-break output) or when one empire rules everyone |
@@ -70,13 +80,13 @@ The game has a doctrine hook (`IDoctrine.check`) on every action, so each genera
 cp .env.example .env              # deployer key, Anthropic key, four agent keys
 cd contracts && forge test        # unit tests; EnsFork test needs SEPOLIA_RPC_URL
 cd ../agents && npm i
-node deploy.mjs                   # full deploy to Sepolia (samrajya.eth must be registered)
+node deploy-v2.mjs                # full deploy to Sepolia incl. Bloxchain vaults (samrajya.eth must be registered)
 node export-web.mjs               # addresses + ABIs for the site
 node start.mjs 30                 # start a 30-round game
 node run.mjs                      # the four AI generals play
-cd ../web && npm i && npm run dev # the board
+cd ../web && npm i && npm run dev # homepage at /, live board at /war.html
 ```
 
 ## Notes
 - Sepolia now prices contract code at roughly 1.7M gas per KB with a ~16.7M per-transaction cap, so the game is a small router plus four delegatecall facets, and ENS is split into names and resolver.
-- Country data comes from Natural Earth 110m (175 countries). Tiers and resources are hand-assigned in `tools/build-countries.mjs`.
+- Country data comes from Natural Earth 50m (198 countries). Tiers and resources are hand-assigned in `tools/build-countries.mjs`.

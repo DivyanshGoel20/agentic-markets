@@ -1,0 +1,67 @@
+// Chain access shared by the home page and the war board.
+import { createPublicClient, http, fallback } from 'viem';
+import { sepolia } from 'viem/chains';
+
+export const RES = ['Food', 'Oil', 'Steel', 'Gold'];
+export const TIER = ['', 'Superpower', 'Major power', 'Medium power', 'Small nation'];
+export const MODE = ['by land', 'by sea', 'by air'];
+export const ROMAN = ['', 'I', 'II', 'III'];
+export const U = 1e18;
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+export const client = createPublicClient({
+  chain: sepolia,
+  transport: fallback([http('https://ethereum-sepolia-rpc.publicnode.com', { timeout: 20000 }), http('https://sepolia.gateway.tenderly.co', { timeout: 20000 })]),
+});
+
+export async function loadAll() {
+  const [topo, countries, dep, abi] = await Promise.all(['/countries-50m.json', '/countries.json', '/deployment.json', '/abi.json'].map((u) => fetch(u).then((r) => r.json())));
+  return { topo, countries, dep, abi };
+}
+
+const COLORS = ['red', 'green', 'blue', 'yellow'];
+/** Names instead of addresses: a general's vault or wallet shows as red.samrajya.eth. */
+export function generalName(addr, dep) {
+  if (!addr) return null;
+  const a = addr.toLowerCase();
+  for (let i = 0; i < 4; i++) {
+    if (dep.vaults?.[i]?.toLowerCase() === a || dep.generals?.[i]?.toLowerCase() === a || dep.agents?.[i]?.toLowerCase() === a) return `${COLORS[i]}.${dep.ensName}`;
+  }
+  if (dep.ens?.toLowerCase() === a) return `${dep.ensName} (unclaimed)`;
+  if (dep.game?.toLowerCase() === a) return dep.ensName;
+  return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+}
+
+const erc = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ type: 'address' }], outputs: [{ type: 'uint256' }] }];
+export async function readWorld(dep, abi) {
+  const G = { address: dep.game, abi: abi.game };
+  const r = (fn, args = []) => client.readContract({ ...G, functionName: fn, args });
+  const [board, current, round, finished, winner, maxRounds, started, pending, order] = await Promise.all([
+    r('board'), r('current'), r('round'), r('finished'), r('winner'), r('maxRounds'), r('started'), r('pendingArmies'), r('order'),
+  ]);
+  const tokens = [dep.food, dep.oil, dep.steel, dep.gold];
+  const players = dep.vaults || dep.agents;
+  const balances = [null, ...(await Promise.all(players.map((pl) => Promise.all(tokens.map((t) => client.readContract({ address: t, abi: erc, functionName: 'balanceOf', args: [pl] }).then((v) => Number(v) / U))))))];
+  const pools = await Promise.all([0, 1, 2].map((x) => client.readContract({ address: dep.bank, abi: abi.bank, functionName: 'poolState', args: [x] }).then((s) => ({ res: Number(s[2]) / U, gold: Number(s[3]) / U, price: Number(s[4]) / U }))));
+  const [armies, ids] = pending;
+  return {
+    started, finished, winner: Number(winner), round: Number(round), maxRounds: Number(maxRounds), current: Number(current), order: started ? order.map(Number) : [],
+    countries: board.map((c, i) => ({ i, tier: c.tier, res: c.res, level: c.level, owner: c.owner, troops: Number(c.troops), coastal: c.coastal })),
+    armies: armies.map((a, j) => ({ id: Number(ids[j]), owner: a.owner, mode: a.mode, from: a.from, to: a.to, troops: Number(a.troops), arriveRound: Number(a.arriveRound) })),
+    balances, pools,
+  };
+}
+
+const EVT = new Set(['Thought', 'Message', 'TradeProposed', 'TradeResolved', 'DealClosing', 'Battle', 'ArmySent', 'WarDeclared', 'Built', 'Upgraded', 'Swapped', 'GameStarted', 'GameOver', 'Eliminated']);
+export async function syncEvents(dep, abi, cursor) {
+  const evAbi = abi.game.filter((x) => x.type === 'event' && EVT.has(x.name));
+  const head = await client.getBlockNumber();
+  const out = [];
+  while (cursor.lastBlock <= head) {
+    const to = cursor.lastBlock + 2000n > head ? head : cursor.lastBlock + 2000n;
+    const logs = await client.getContractEvents({ address: dep.game, abi: evAbi, fromBlock: cursor.lastBlock, toBlock: to });
+    for (const l of logs) out.push({ name: l.eventName, a: l.args, tx: l.transactionHash, block: Number(l.blockNumber) });
+    cursor.lastBlock = to + 1n;
+  }
+  return out;
+}

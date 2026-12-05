@@ -63,12 +63,43 @@ export async function readWorld(d = dep()) {
     countries: board.map((c, i) => ({ i, id: COUNTRIES[i].id, name: COUNTRIES[i].name, tier: c.tier, res: c.res, level: c.level, owner: c.owner, troops: Number(c.troops), coastal: c.coastal })),
     armies: armies.map((a, k) => ({ id: Number(ids[k]), owner: a.owner, mode: a.mode, from: a.from, to: a.to, troops: Number(a.troops), arriveRound: Number(a.arriveRound) })),
     balances, pools, trades,
+    attacked: Object.fromEntries(await Promise.all([1, 2, 3, 4].map(async (p) => [p, await publicClient.readContract({ ...g, functionName: 'attackedThisRound', args: [p] })]))),
   };
+}
+
+// Mirrors the contract's travel rules (GameBase._travel) so the AI can be told exactly when an attack lands.
+const FLAT = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/countries.flat.json')));
+const COS = [1000, 996, 985, 966, 940, 906, 866, 819, 766, 707, 643, 574, 500, 423, 342, 259, 174, 87, 0];
+export function distanceKm(a, b) {
+  const dlat = FLAT.lat[b] - FLAT.lat[a];
+  let dlon = FLAT.lon[b] - FLAT.lon[a];
+  if (dlon > 18000) dlon -= 36000;
+  if (dlon < -18000) dlon += 36000;
+  const mean = Math.abs(Math.trunc((FLAT.lat[a] + FLAT.lat[b]) / 2));
+  const x = Math.trunc((dlon * COS[Math.floor(mean / 500)]) / 1000);
+  return Math.floor((Math.floor(Math.sqrt(dlat * dlat + x * x)) * 1112) / 1000);
+}
+export function travel(from, to, mode, w) {
+  const C = COUNTRIES;
+  let ok = true, rounds = 0;
+  if (mode === 0) { ok = C[from].neighbors.includes(to); }
+  else {
+    const km = distanceKm(from, to);
+    if (mode === 2) rounds = km < 3000 ? 0 : 1;
+    else {
+      if (!C[to].coastal) ok = false;
+      rounds = km < 1500 ? 0 : km < 5000 ? 1 : 2;
+      if (!C[from].coastal) { if (C[from].neighbors.some((n) => C[n].coastal)) rounds += 1; else ok = false; }
+    }
+  }
+  const owner = w?.countries[to]?.owner, me = w?.countries[from]?.owner;
+  if (ok && owner && owner !== me && rounds === 0) rounds = 1; // declared war
+  return { ok, rounds };
 }
 const toUnits1 = (x) => Number(x); // trade amounts are already whole units
 
 // ---------------------------------------------------------------- event log
-const EVENTS = ['Message', 'TradeProposed', 'TradeResolved', 'Battle', 'CountryOwner', 'ArmySent', 'Built', 'Upgraded', 'Swapped', 'TurnStarted', 'TurnEnded', 'GameStarted', 'GameOver', 'Eliminated', 'Reinforced'];
+const EVENTS = ['WarDeclared', 'DealClosing', 'Thought', 'Message', 'TradeProposed', 'TradeResolved', 'Battle', 'CountryOwner', 'ArmySent', 'Built', 'Upgraded', 'Swapped', 'TurnStarted', 'TurnEnded', 'GameStarted', 'GameOver', 'Eliminated', 'Reinforced'];
 export class EventLog {
   constructor(d = dep()) {
     this.d = d;

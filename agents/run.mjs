@@ -9,10 +9,14 @@ import { readWorld, EventLog, dep, GAME, ENS, RESOLVER, COUNTRIES, RES, PLAYERS,
 import { artifact } from './lib/chain.mjs';
 const ARMIES = artifact('SamrajyaArmies');
 import { think, MODEL } from './lib/brain.mjs';
+import { vaultCall, TURN_OP, ORDERS_OP } from './lib/blox.mjs';
+import { travel } from './lib/world.mjs';
 
 const d = dep();
 const KEYS = ['RED', 'GREEN', 'BLUE', 'YELLOW'];
 const W = { 1: wallet(process.env.AGENT_RED_KEY), 2: wallet(process.env.AGENT_GREEN_KEY), 3: wallet(process.env.AGENT_BLUE_KEY), 4: wallet(process.env.AGENT_YELLOW_KEY) };
+const AI_PK = { 1: process.env.AGENT_RED_KEY, 2: process.env.AGENT_GREEN_KEY, 3: process.env.AGENT_BLUE_KEY, 4: process.env.AGENT_YELLOW_KEY };
+const BC = { 1: wallet(process.env.AGENT_RED_BROADCASTER), 2: wallet(process.env.AGENT_GREEN_BROADCASTER), 3: wallet(process.env.AGENT_BLUE_BROADCASTER), 4: wallet(process.env.AGENT_YELLOW_BROADCASTER) };
 const LABEL = { 1: 'red', 2: 'green', 3: 'blue', 4: 'yellow' };
 const U = 10n ** 18n;
 const FEED_FILES = [path.join(ROOT, 'web/public/feed.json'), path.join(ROOT, 'data/feed.json')];
@@ -21,6 +25,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = new EventLog(d);
 const ADMIN = wallet(process.env.KEEPER_KEY || process.env.SEPOLIA_PRIVATE_KEY); // keeper: settles ENS names
 let syncQueue = Promise.resolve();
+let memoQueue = Promise.resolve();
 // Move ENS names of countries that changed hands in this receipt (runs in the background, one at a time).
 function syncNames(rc) {
   const ids = new Set(rc.ids || []);
@@ -70,6 +75,8 @@ function recentEvents(w, p) {
     else if (e.name === 'TradeResolved') out.push(`trade #${a.id} ${['open', 'ACCEPTED', 'refused', 'expired'][a.status]}`);
     else if (e.name === 'TradeProposed') out.push(`${PLAYERS[a.from]} offered ${PLAYERS[a.to]} trade #${a.id}: "${a.note}"`);
     else if (e.name === 'Eliminated') out.push(`${PLAYERS[a.player]} was ELIMINATED`);
+    else if (e.name === 'WarDeclared') out.push(`WAR: ${PLAYERS[a.attacker]} declared war on ${PLAYERS[a.defender]} over ${COUNTRIES[a.country].name}, strike lands round ${a.strikeRound}`);
+    else if (e.name === 'DealClosing') out.push(`land deal #${a.id} accepted, closes in round ${a.closeRound}`);
   }
   return out.slice(-30).join('\n');
 }
@@ -89,6 +96,7 @@ function compile(p, w, actions) {
   const calls = [];
   const report = [];
   const pid = (name) => PLAYERS.indexOf(name);
+  let attacked = false;
   for (const a of actions || []) {
     const r = { ...a };
     try {
@@ -110,8 +118,11 @@ function compile(p, w, actions) {
         const from = a.country, to = a.to, mode = MODES.indexOf(a.mode);
         if (!owned(from)) throw 'not your country';
         if (!(to >= 0 && to < w.countries.length) || to === from || mode < 0) throw 'bad target';
-        if (mode === 0 && !COUNTRIES[from].neighbors.includes(to)) throw 'no land border';
-        if (mode === 1 && !(w.countries[from].coastal && w.countries[to].coastal)) throw 'not both coastal';
+        const tr = travel(from, to, mode, w);
+        if (!tr.ok) throw `no ${a.mode} route`;
+        const isAttack = w.countries[to].owner !== p;
+        if (isAttack && (attacked || w.attacked[p])) throw 'only one attack per turn';
+        if (isAttack) attacked = true;
         let n = Math.min(Math.floor(a.troops || 0), troops[from]);
         const oilFor = (k) => (mode === 0 ? Math.ceil(k / 5) : mode === 1 ? Math.ceil(k / 3) : k);
         while (n > 0 && oilFor(n) > Math.floor(bal[1])) n--;
@@ -163,8 +174,9 @@ function estimateOut(w, i, o, amt) {
 
 const enc = ([fn, args]) => encodeFunctionData({ abi: GAME.abi, functionName: fn, args });
 
-async function estimate(w8, calls) {
-  return publicClient.estimateContractGas({ account: w8.account, address: d.game, abi: GAME.abi, functionName: 'multicall', args: [[...calls.map(enc), enc(['endTurn', []])]] });
+// simulate the whole turn as the empire's vault (the vault is the player on-chain)
+async function estimate(p, calls) {
+  return publicClient.estimateContractGas({ account: d.vaults[p - 1], address: d.game, abi: GAME.abi, functionName: 'multicall', args: [[...calls.map(enc), enc(['endTurn', []])]] });
 }
 
 async function playTurn(p, w) {
@@ -183,21 +195,26 @@ async function playTurn(p, w) {
   // drop any call that would still revert (find the first failing prefix)
   let gas;
   for (let tries = 0; tries < 8; tries++) {
-    try { gas = await estimate(w8, calls); break; } catch {
+    try { gas = await estimate(p, calls); break; } catch {
       let bad = calls.length - 1;
       for (let k = 1; k <= calls.length; k++) {
-        try { await estimate(w8, calls.slice(0, k)); } catch { bad = k - 1; break; }
+        try { await estimate(p, calls.slice(0, k)); } catch { bad = k - 1; break; }
       }
       const okIdx = report.map((r, i) => (r.ok ? i : -1)).filter((i) => i >= 0);
       if (okIdx[bad] !== undefined) { report[okIdx[bad]].ok = false; report[okIdx[bad]].error = 'reverted on chain'; }
       calls.splice(bad, 1);
     }
   }
-  if (!gas) gas = await estimate(w8, []);
-  const limit = BigInt(Math.min(Math.ceil(Number(gas) * 1.4), 16_000_000));
-  const hash = await w8.client.writeContract({ address: d.game, abi: GAME.abi, functionName: 'multicall', args: [[...calls.map(enc), enc(['endTurn', []])]], gas: limit });
-  const rc = await publicClient.waitForTransactionReceipt({ hash, timeout: 240_000 });
-  console.log(`  ${PLAYERS[p]} r${w.round}: ${calls.length} actions, ${rc.status}, gas ${rc.gasUsed}, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  if (!gas) gas = await estimate(p, []);
+  // the AI signs, its broadcaster submits, the Bloxchain vault executes the turn
+  const turnData = encodeFunctionData({ abi: GAME.abi, functionName: 'multicall', args: [[...calls.map(enc), enc(['endTurn', []])]] });
+  let res = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.game, turnData, TURN_OP, BigInt(Math.ceil(Number(gas) * 1.6)) + 2_000_000n);
+  if (!res.ok) {
+    console.log(`  ${PLAYERS[p]} turn refused (${res.error}), ending turn only`);
+    res = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.game, encodeFunctionData({ abi: GAME.abi, functionName: 'multicall', args: [[enc(['endTurn', []])]] }), TURN_OP);
+  }
+  const rc = res.receipt, hash = res.hash;
+  console.log(`  ${PLAYERS[p]} r${w.round}: ${calls.length} actions via vault, ${res.ok ? 'ok' : 'FAILED'}, gas ${rc.gasUsed}, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 
   syncNames(rc);
   feed.turns.push({ round: w.round, player: p, thoughts: decision.thoughts, memo: decision.memo, actions: report, tx: hash, status: rc.status, at: Date.now() });
@@ -205,9 +222,8 @@ async function playTurn(p, w) {
 
   // remember the plan on the general's ENS name (does not block the next general)
   if (decision.memo) {
-    w8.client
-      .writeContract({ address: d.ens, abi: ENS.abi, functionName: 'setRecord', args: [LABEL[p], 'strategy', String(decision.memo).slice(0, 900)], gas: 3_000_000n })
-      .catch((e) => console.log('  memo failed', e.shortMessage || e.message));
+    const data = encodeFunctionData({ abi: ENS.abi, functionName: 'setRecord', args: [LABEL[p], 'strategy', String(decision.memo).slice(0, 900)] });
+    memoQueue = memoQueue.then(() => vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.ens, data, ORDERS_OP, 6_000_000n)).catch((e) => console.log('  memo failed', e.shortMessage || e.message));
   }
 }
 

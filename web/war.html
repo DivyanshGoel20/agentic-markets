@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The War · Samrajya</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cinzel+Decorative:wght@700;900&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body class="war">
+  <div id="board"><svg id="map" aria-label="World map"></svg></div>
+
+  <header id="topbar">
+    <a class="logo" href="/"><b class="brass-text">Samrajya</b><span id="ens-root">samrajya.eth</span></a>
+    <div id="roundtrack"><span class="lbl">Round <b id="round">–</b><span id="of"></span></span><div id="pips"></div></div>
+    <div id="order"></div>
+    <div class="tools">
+      <button class="btn ghost on" id="t-follow" title="Camera follows the action">Follow</button>
+      <button class="btn ghost" id="t-tilt" title="Tilt the board into 2.5D">2.5D</button>
+      <button class="btn ghost" id="t-world" title="Show the whole world">World</button>
+      <button class="btn ghost on" id="t-exchange">Exchange</button>
+      <button class="btn ghost on" id="t-chronicle">Chronicle</button>
+      <button class="btn ghost" id="t-legend">Legend</button>
+    </div>
+  </header>
+
+  <div id="wars"></div>
+  <aside id="rail"></aside>
+
+  <aside id="chronicle" class="parchment">
+    <div class="drawer-head"><h3>The Chronicle</h3><button class="x" id="c-close" aria-label="Close">×</button></div>
+    <div id="feed"></div>
+  </aside>
+
+  <section id="exchange" class="parchment">
+    <div class="drawer-head"><h3>The Exchange · Uniswap v4</h3><button class="x" id="e-close" aria-label="Close">×</button></div>
+    <div id="pools"></div>
+  </section>
+
+  <div id="tooltip" class="parchment" hidden></div>
+  <div id="toasts"></div>
+  <div id="card" class="parchment" hidden></div>
+  <div id="legend" hidden></div>
+  <div id="victory" hidden></div>
+  <script type="module" src="/src/war.js"></script>
+</body>
+</html>

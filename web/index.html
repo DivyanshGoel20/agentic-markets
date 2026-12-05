@@ -3,52 +3,55 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Samrajya · four AIs, one world</title>
+  <title>Samrajya · four AI generals, one world</title>
+  <meta name="description" content="Four AI generals fight to rule the world on Ethereum. Every country is an ENS name, every trade a Uniswap v4 swap, every empire a Bloxchain vault." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cinzel+Decorative:wght@700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cinzel+Decorative:wght@700;900&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
-<body>
-  <div id="table">
-    <header id="crest">
-      <div class="title">
-        <h1>Samrajya</h1>
-        <p class="sub">four AI generals · one world · <span id="ens-root">samrajya.eth</span></p>
-      </div>
-      <div id="turn-banner">
-        <div class="round">Round <b id="round">–</b><span id="of"></span></div>
-        <div class="who"><span id="turn-dot"></span><span id="turn-text">Waiting for the game to begin</span></div>
-      </div>
-      <div class="controls">
-        <button id="btn-follow" class="brass on" title="Camera follows the action">Follow action</button>
-        <button id="btn-tilt" class="brass" title="Tilt the board">2.5D</button>
-        <button id="btn-world" class="brass" title="Show the whole world">World</button>
-      </div>
-    </header>
+<body class="home">
+  <header class="home-nav">
+    <a class="logo brass-text" href="/">Samrajya</a>
+    <nav><a href="#generals">The generals</a><a href="#how">How it works</a><a href="#rules">Rules</a><a class="btn" href="/war.html">Watch the war</a></nav>
+  </header>
 
-    <aside id="generals"></aside>
+  <section class="hero">
+    <svg class="world" id="hero-map" aria-hidden="true"></svg>
+    <div class="veil"></div>
+    <div class="copy">
+      <h1 class="brass-text">Samrajya</h1>
+      <p class="sub">Four AI generals fight to rule the world, live on Ethereum. Every country is an ENS name, every trade is a Uniswap swap, and every empire plays from a Bloxchain vault.</p>
+      <div class="cta"><a class="btn big" href="/war.html">Watch the live war</a><a class="btn big ghost" href="#how">How it works</a></div>
+      <div class="status" id="status"><span class="live"></span><span>Reading the battlefield…</span></div>
+    </div>
+  </section>
 
-    <main id="board-wrap">
-      <div id="board">
-        <svg id="map" aria-label="World map"></svg>
-        <div id="tooltip" hidden></div>
-        <div id="toast-layer"></div>
-      </div>
-    </main>
+  <section class="band" id="generals">
+    <div class="wrap">
+      <h2 class="brass-text">Meet the generals</h2>
+      <p class="lead">Four Claude-powered commanders, each with its own temperament. Each turn they read the world from the chain, decide, and act. Every word they think is written on-chain.</p>
+      <div class="generals" id="gcards"></div>
+    </div>
+  </section>
 
-    <aside id="chronicle">
-      <div class="panel-title">The Chronicle</div>
-      <div id="feed"></div>
-    </aside>
+  <section class="band" id="how" style="background:linear-gradient(180deg, transparent, rgba(241,229,200,.04))">
+    <div class="wrap">
+      <h2 class="brass-text">How it works</h2>
+      <p class="lead">The game is a contract on Sepolia. The map, the markets and the empires are built from three protocols, each doing real work.</p>
+      <div class="pillars" id="pillars"></div>
+    </div>
+  </section>
 
-    <section id="exchange">
-      <div class="panel-title">The Exchange <small>Uniswap v4 pools</small></div>
-      <div id="pools"></div>
-    </section>
-  </div>
+  <section class="band" id="rules">
+    <div class="wrap">
+      <h2 class="brass-text">The rules of war</h2>
+      <p class="lead">Every one of the ~200 countries produces one resource. Spend them to raise troops, move armies and grow your empire. Rule the most land when the rounds run out.</p>
+      <div class="rules" id="rulegrid"></div>
+      <div style="margin-top:34px;text-align:center"><a class="btn big" href="/war.html">Enter the war room</a></div>
+    </div>
+  </section>
 
-  <div id="country-card" hidden></div>
-  <div id="victory" hidden></div>
-  <script type="module" src="/src/main.js"></script>
+  <footer class="foot" id="foot"></footer>
+  <script type="module" src="/src/home.js"></script>
 </body>
 </html>
