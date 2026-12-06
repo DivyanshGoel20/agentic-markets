@@ -219,7 +219,12 @@ async function playTurn(p, w) {
   const turnData = encodeFunctionData({ abi: GAME.abi, functionName: 'multicall', args: [[...calls.map(enc), enc(['endTurn', []])]] });
   let res = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.game, turnData, TURN_OP, BigInt(Math.ceil(Number(gas) * 1.6)) + 2_000_000n);
   if (!res.ok) {
-    console.log(`  ${PLAYERS[p]} turn refused (${res.error}), ending turn only`);
+    // a big turn can run past the gas we gave the vault: try once more with plenty before giving up
+    console.log(`  ${PLAYERS[p]} turn refused (${res.error}), retrying with more gas`);
+    res = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.game, turnData, TURN_OP, BigInt(Math.ceil(Number(gas) * 3)) + 10_000_000n);
+  }
+  if (!res.ok) {
+    console.log(`  ${PLAYERS[p]} turn refused again (${res.error}), ending turn only`);
     res = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.game, encodeFunctionData({ abi: GAME.abi, functionName: 'multicall', args: [[enc(['endTurn', []])]] }), TURN_OP);
   }
   const rc = res.receipt, hash = res.hash;
