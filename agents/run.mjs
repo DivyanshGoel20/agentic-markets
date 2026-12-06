@@ -56,7 +56,7 @@ function syncNames(rc) {
         const est = await publicClient.estimateContractGas({ account: ADMIN.account, address: d.ens, abi: ENS.abi, functionName: 'sync', args: [part] });
         const h = await ADMIN.client.writeContract({ address: d.ens, abi: ENS.abi, functionName: 'sync', args: [part], gas: BigInt(Math.min(Math.ceil(Number(est) * 1.4), 16_000_000)) });
         await publicClient.waitForTransactionReceipt({ hash: h });
-        console.log(`  ens: moved ${part.map((c) => COUNTRIES[c].id + '.samrajya.eth').join(', ')}`);
+        console.log(`  ens: moved ${part.map((c) => COUNTRIES[c].id + '.' + d.ensName).join(', ')}`);
       } catch (e) { console.log('  ens sync failed', e.shortMessage || e.message); }
     }
   });
@@ -230,7 +230,7 @@ async function playTurn(p, w) {
     const c = w.countries[o.country];
     if (!c || c.owner !== p || !o.text) continue;
     const data = encodeFunctionData({ abi: ENS.abi, functionName: 'setRecord', args: [COUNTRIES[o.country].id, 'orders', String(o.text).slice(0, 280)] });
-    memoQueue = memoQueue.then(async () => { const r = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.ens, data, ORDERS_OP, 6_000_000n); if (r.ok) console.log(`  orders on ${COUNTRIES[o.country].id}.samrajya.eth: "${o.text}"`); }).catch((e) => console.log('  orders failed', e.shortMessage || e.message));
+    memoQueue = memoQueue.then(async () => { const r = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.ens, data, ORDERS_OP, 6_000_000n); if (r.ok) console.log(`  orders on ${COUNTRIES[o.country].id}.${d.ensName}: "${o.text}"`); }).catch((e) => console.log('  orders failed', e.shortMessage || e.message));
   }
 }
 

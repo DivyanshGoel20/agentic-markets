@@ -15,6 +15,7 @@ for (const f of fs.readdirSync(depDir).sort()) {
   fs.writeFileSync(path.join(out, 'games', id, 'deployment.json'), JSON.stringify(d, null, 2));
   games.push({ id, title: d.title || d.ensName, ensName: d.ensName, game: d.game });
 }
+games.sort((a, b) => a.title.localeCompare(b.title, 'en', { numeric: true }));
 fs.writeFileSync(path.join(out, 'games.json'), JSON.stringify(games, null, 2));
 const main = JSON.parse(fs.readFileSync(path.join(depDir, 'sepolia.json')));
 fs.writeFileSync(path.join(out, 'deployment.json'), JSON.stringify(main, null, 2));

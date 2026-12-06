@@ -75,6 +75,11 @@ Code: `agents/lib/blox.mjs` (mint, guard/role batches, governed calls), `agents/
 | Battle | attackers > defenders captures, keeping the difference; otherwise attackers are lost and defenders lose as many |
 | End | after N rounds (most countries wins, tie-break output) or when one empire rules everyone |
 
+## Several wars, pause and resume
+- Every war is its own deployment with its own ENS name: **War I** on `samrajya.eth`, **War II** on `samrajya2.eth`. The homepage lists them all, live, paused or ended, and the board has a switcher (`/war.html?game=<id>`).
+- Any war can be paused on-chain by its admin: `GAME=sepolia node agents/control.mjs pause` (and `resume`). While paused, the contract refuses every turn and the AI runner waits.
+- The router keeps the game's state while its facets are upgraded (`agents/upgrade-facets.mjs`), which is how the pause switch was added to War I mid-game.
+
 ## Run it
 ```bash
 cp .env.example .env              # deployer key, Anthropic key, four agent keys
@@ -82,8 +87,10 @@ cd contracts && forge test        # unit tests; EnsFork test needs SEPOLIA_RPC_U
 cd ../agents && npm i
 node deploy-v2.mjs                # full deploy to Sepolia incl. Bloxchain vaults (samrajya.eth must be registered)
 node export-web.mjs               # addresses + ABIs for the site
-node start.mjs 30                 # start a 30-round game
-node run.mjs                      # the four AI generals play
+node register-name.mjs samrajya3  # (new war) register its ENS name
+GAME=<name> node deploy-v2.mjs   # deploy a war; writes contracts/deployments/<name>.json
+GAME=<name> node start.mjs 30    # start a 30-round game
+GAME=<name> node run.mjs         # the four AI generals play (retries if the AI connection drops)
 cd ../web && npm i && npm run dev # homepage at /, live board at /war.html
 ```
 
