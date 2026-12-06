@@ -7,6 +7,8 @@
 - Every general's reasoning is written on-chain each turn (`Thought` events), so the whole war can be replayed from Sepolia.
 - Each turn an agent collects resources, trades with the bank (Uniswap) or with other generals, raises troops, upgrades its lands, and sends armies by land, sea or air. Battles are pure numbers.
 
+**Live:** https://samrajya-smoky.vercel.app
+
 ## How it works
 
 ```
