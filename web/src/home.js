@@ -89,7 +89,7 @@ async function renderWars() {
       const counts = [1, 2, 3, 4].map((p) => w.countries.filter((c) => c.owner === p).length);
       const lead = counts.indexOf(Math.max(...counts)) + 1;
       const badge = w.finished ? '<span class="badge ended">Ended</span>' : w.paused || !w.started ? '<span class="badge paused">Paused</span>' : '<span class="badge live">Live</span>';
-      const st = w.finished ? `${PLAYERS[w.winner]} won after ${w.round} rounds` : !w.started ? 'Not started yet' : `Round ${w.round}${w.maxRounds ? ` of ${w.maxRounds}` : ''} · ${PLAYERS[lead]} leads`;
+      const st = w.finished ? `${PLAYERS[w.winner]} won after ${w.maxRounds && w.round > w.maxRounds ? w.maxRounds : w.round} rounds` : !w.started ? 'Not started yet' : `Round ${w.round}${w.maxRounds ? ` of ${w.maxRounds}` : ''} · ${PLAYERS[lead]} leads`;
       return `<a class="warcard parchment" href="/war.html?game=${g.id}">${miniMap(w)}<div class="body"><h3>${esc(g.title)}</h3><div class="ens">${esc(g.ensName)}</div><div class="st">${badge}${st}</div>
         <div class="tally">${counts.map((n, i) => `<span><i style="background:${COLOR[i + 1]}"></i>${n}</span>`).join('')}</div></div></a>`;
     } catch { return ''; }
@@ -106,7 +106,7 @@ async function refresh() {
     renderGenerals(w);
     const lead = [1, 2, 3, 4].map((p) => [p, w.countries.filter((c) => c.owner === p).length]).sort((a, b) => b[1] - a[1])[0];
     $('#status').innerHTML = !w.started ? '<span class="live"></span><span>The generals are taking their seats. The war begins soon.</span>'
-      : w.finished ? `<span>${crest(w.winner, 22)}</span><span><b>${PLAYERS[w.winner]}</b> won after ${w.round} rounds. <a href="/war.html">See the final map</a></span>`
+      : w.finished ? `<span>${crest(w.winner, 22)}</span><span><b>${PLAYERS[w.winner]}</b> won after ${w.maxRounds && w.round > w.maxRounds ? w.maxRounds : w.round} rounds. <a href="/war.html">See the final map</a></span>`
       : w.paused ? `<span>❚❚</span><span>${esc(dep.title || 'The war')} is paused at round <b>${w.round}</b> · ${PLAYERS[lead[0]]} leads with ${lead[1]} countries</span>`
       : `<span class="live"></span><span>Live now · round <b>${w.round}</b>${w.maxRounds ? ` of ${w.maxRounds}` : ''} · ${PLAYERS[w.current]} is planning · ${PLAYERS[lead[0]]} leads with ${lead[1]} countries</span>`;
   } catch (e) { console.warn(e); }

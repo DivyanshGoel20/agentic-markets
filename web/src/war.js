@@ -241,7 +241,7 @@ async function openCard(i) {
 // ------------------------------------------------------------------ panels
 function renderTop() {
   if (!state) return;
-  $('#round').textContent = state.started ? state.round : '–';
+  $('#round').textContent = state.started ? (state.maxRounds && state.round > state.maxRounds ? state.maxRounds : state.round) : '–';
   $('#of').textContent = state.maxRounds ? ` of ${state.maxRounds}` : '';
   const total = state.maxRounds || 30;
   $('#pips').innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i + 1 < state.round ? 'done' : i + 1 === state.round ? 'now' : ''}"></i>`).join('');
@@ -415,7 +415,7 @@ async function tick() {
     if (w.finished && !shownVictory) {
       shownVictory = true;
       const v = $('#victory'); v.hidden = false;
-      v.innerHTML = `<div class="scroll parchment" style="--c:${COLOR[w.winner]}">${crest(w.winner, 90)}<p>After ${w.round} rounds</p><h2>${PLAYERS[w.winner]}</h2><p>${EPITHET[w.winner]}, rules the world</p><button class="btn" id="v-x">View the map</button></div>`;
+      v.innerHTML = `<div class="scroll parchment" style="--c:${COLOR[w.winner]}">${crest(w.winner, 90)}<p>After ${w.maxRounds && w.round > w.maxRounds ? w.maxRounds : w.round} rounds</p><h2>${PLAYERS[w.winner]}</h2><p>${EPITHET[w.winner]}, rules the world</p><button class="btn" id="v-x">View the map</button></div>`;
       $('#v-x').onclick = () => (v.hidden = true);
     }
   } catch (e) { console.warn('tick', e); }
