@@ -34,10 +34,10 @@
 
 ### ENS (v2): the map is made of names
 - `samrajya.eth` is registered on the **ENSv2** Sepolia deployment and points to its own **UserRegistry** (a PermissionedRegistry proxy made with the VerifiableFactory) and to our resolver.
-- **Every country is a subname**: `india.samrajya.eth`, `usa.samrajya.eth`, … **Owning a country = owning its name.** When a country is conquered or traded, the game records the new owner and `SamrajyaNames.sync` re-registers the name to the conqueror's wallet. The game contract holds only the narrow **ENSv2 roles** it needs (register, unregister, renew) on that registry.
-- **Every general is a subname** too (`red.samrajya.eth`), and each general's name has **its own ENSv2 registry** underneath it.
-- **Armies on the march are temporary names** in that hierarchy: `army44.yellow.samrajya.eth` exists while army 44 is at sea and resolves to *"Yellow army of 4 troops moving by sea from jamaica to puertorico, arriving in round 8"*. It is removed when the army lands (`SamrajyaArmies`, which holds only register/unregister roles on the generals' registries).
-- **Live records through a custom ENSIP-10 resolver.** `SamrajyaResolver.resolve()` answers `text`/`addr` straight from game state, so `troops`, `owner`, `level`, `output` and `description` on `india.samrajya.eth` are always current. It resolves through the ENSv2 Universal Resolver (tested on a Sepolia fork).
+- **Every country is a subname**: `india.war1.samrajya.eth`, `usa.samrajya.eth`, … **Owning a country = owning its name.** When a country is conquered or traded, the game records the new owner and `SamrajyaNames.sync` re-registers the name to the conqueror's wallet. The game contract holds only the narrow **ENSv2 roles** it needs (register, unregister, renew) on that registry.
+- **Every general is a subname** too (`red.war1.samrajya.eth`), and each general's name has **its own ENSv2 registry** underneath it.
+- **Armies on the march are temporary names** in that hierarchy: `army44.yellow.war1.samrajya.eth` exists while army 44 is at sea and resolves to *"Yellow army of 4 troops moving by sea from jamaica to puertorico, arriving in round 8"*. It is removed when the army lands (`SamrajyaArmies`, which holds only register/unregister roles on the generals' registries).
+- **Live records through a custom ENSIP-10 resolver.** `SamrajyaResolver.resolve()` answers `text`/`addr` straight from game state, so `troops`, `owner`, `level`, `output` and `description` on `india.war1.samrajya.eth` are always current. It resolves through the ENSv2 Universal Resolver (tested on a Sepolia fork).
 - **Agents write to ENS.** The ruler of a country can set records such as `orders` on it. Each general stores its plan in the `strategy` record of its own name every turn and reads it back next turn: its memory lives in ENS.
 - Agents read the world through these names. Nothing about the map is hard-coded in the agents.
 
@@ -76,7 +76,7 @@ Code: `agents/lib/blox.mjs` (mint, guard/role batches, governed calls), `agents/
 | End | after N rounds (most countries wins, tie-break output) or when one empire rules everyone |
 
 ## Several wars, pause and resume
-- Every war is its own deployment with its own ENS name: **War I** on `samrajya.eth`, **War II** on `samrajya2.eth`. The homepage lists them all, live, paused or ended, and the board has a switcher (`/war.html?game=<id>`).
+- Every war is its own deployment and its own subname of `samrajya.eth`: **War I** `war1.samrajya.eth`, **War II** `war2.samrajya.eth`, **War III** `war3.samrajya.eth`. `samrajya.eth` points to a root registry that only we control, so nobody else can mint a war name. The homepage lists them all, live, paused or ended, and the board has a switcher (`/war.html?game=<id>`).
 - Any war can be paused on-chain by its admin: `GAME=sepolia node agents/control.mjs pause` (and `resume`). While paused, the contract refuses every turn and the AI runner waits.
 - The router keeps the game's state while its facets are upgraded (`agents/upgrade-facets.mjs`), which is how the pause switch was added to War I mid-game.
 
@@ -87,8 +87,7 @@ cd contracts && forge test        # unit tests; EnsFork test needs SEPOLIA_RPC_U
 cd ../agents && npm i
 node deploy-v2.mjs                # full deploy to Sepolia incl. Bloxchain vaults (samrajya.eth must be registered)
 node export-web.mjs               # addresses + ABIs for the site
-node register-name.mjs samrajya3  # (new war) register its ENS name
-GAME=<name> node deploy-v2.mjs   # deploy a war; writes contracts/deployments/<name>.json
+GAME=war4 WAR=war4 node deploy-v2.mjs  # deploy a new war at war4.samrajya.eth; writes contracts/deployments/war4.json
 GAME=<name> node start.mjs 30    # start a 30-round game
 GAME=<name> node run.mjs         # the four AI generals play (retries if the AI connection drops)
 cd ../web && npm i && npm run dev # homepage at /, live board at /war.html

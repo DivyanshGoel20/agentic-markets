@@ -14,7 +14,7 @@
     "0xa0D87DFFaA93a7ae4DF90Dd861c2ac582841a562"
   ],
   "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
-  "ensName": "samrajya.eth",
+  "ensName": "war1.samrajya.eth",
   "food": "0xa3b1fecb9a7088cb796856ba9908de8a79cd6315",
   "oil": "0x06417d2cc7f6aab6505964ce7ef96b2e856760b2",
   "steel": "0x0bb7105093d35f2edc6e0d1987f19ad3f4bb7c22",
@@ -60,5 +60,7 @@
       }
     ]
   },
-  "title": "War I"
+  "title": "War I",
+  "ensRoot": "samrajya.eth",
+  "rootRegistry": "0x1B53b54876DC36aa128A97Bd6fB7b11A3a5cceFA"
 }

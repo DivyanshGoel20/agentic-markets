@@ -15,7 +15,7 @@
     "0xaCae04E68de8e89848715AAfB29322043A50c6FE"
   ],
   "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
-  "ensName": "samrajya3.eth",
+  "ensName": "war3.samrajya.eth",
   "food": "0x782d4525d3fb14f17952da42b85920e7bada6a00",
   "oil": "0x3be15c0522a5cbf01fab2885d0c4fe91a7572333",
   "steel": "0x27977b78f9587469e3be08f1c12bc2005b6fd83d",
@@ -45,5 +45,7 @@
     "0x2faFd2Fc2160A8a064494EcCf43147245aE256a7"
   ],
   "admin": "0x14faeE0C475d51C738eCB0382b4b3e902032b1f9",
-  "block": 12281096
+  "block": 12281096,
+  "ensRoot": "samrajya.eth",
+  "rootRegistry": "0x1B53b54876DC36aa128A97Bd6fB7b11A3a5cceFA"
 }

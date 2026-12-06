@@ -21,7 +21,10 @@ const regAbi = parseAbi(['function initialize((address account,uint256 roleBitma
 
 const me = wallet(process.env.SEPOLIA_PRIVATE_KEY);
 const ME = me.account.address;
-const label = process.env.ENS_LABEL || 'samrajya';
+// a war lives at <WAR>.samrajya.eth (e.g. WAR=war4), registered in samrajya.eth's root registry
+const label = process.env.WAR || process.env.ENS_LABEL;
+if (!label) throw new Error('set WAR=war4 (the war's subname under samrajya.eth)');
+const ROOT_REG = JSON.parse(fs.readFileSync(path.join(ROOT, 'contracts/deployments/sepolia.json'))).rootRegistry;
 const COLORS = ['RED', 'GREEN', 'BLUE', 'YELLOW'];
 const aiKeys = COLORS.map((c) => process.env[`AGENT_${c}_KEY`]);
 const ais = aiKeys.map((k) => privateKeyToAccount(k).address);
@@ -33,7 +36,8 @@ const A = {
 };
 const FACETS = ['SetupFacet', 'ActionFacet', 'DiplomacyFacet', 'ViewFacet', 'ChronicleFacet'].map((n) => [n, artifact('Facets', n)]);
 const GAME = { abi: gameAbi() };
-const lh = BigInt(keccak256(toBytes(label)));
+const lh = BigInt(keccak256(toBytes('samrajya')));
+const rootRegAbi = parseAbi(['function register(string label, address owner, address registry, address resolver, uint256 roleBitmap, uint64 expiry) returns (uint256)']);
 const proxyOf = (r) => { for (const l of r.logs) { try { const ev = decodeEventLog({ abi: factoryAbi, data: l.data, topics: l.topics }); if (ev.eventName === 'ProxyDeployed') return ev.args.proxyAddress; } catch {} } };
 const ensOps = (1n << 0n) | (1n << 12n) | (1n << 16n);
 const ensAll = ensOps | (1n << 8n) | (1n << 20n) | (1n << 24n);
@@ -41,7 +45,7 @@ const regInit = (registrar) => encodeFunctionData({ abi: regAbi, functionName: '
 const salt = (s) => BigInt(keccak256(encodePacked(['string', 'uint256'], [s, BigInt(Date.now())])));
 
 const expiry = await publicClient.readContract({ address: ETH_REGISTRY, abi: ethRegistryAbi, functionName: 'getExpiry', args: [lh] });
-if (Number(expiry) < Date.now() / 1000) throw new Error('register the ENS name first');
+if (Number(expiry) < Date.now() / 1000) throw new Error('samrajya.eth has expired');
 const startBlock = await publicClient.getBlockNumber();
 
 console.log('1. tokens + facets');
@@ -95,8 +99,7 @@ console.log('   registry', registry);
 console.log('5. pools live, wire samrajya.eth, general registries');
 const r5 = await batch(me, [
   { address: bank, abi: A.Bank.abi, functionName: 'initPools', args: [hook, 2000n * U], label: 'initPools (Uniswap v4)' },
-  { address: ETH_REGISTRY, abi: ethRegistryAbi, functionName: 'setSubregistry', args: [lh, registry], label: 'samrajya.eth -> registry' },
-  { address: ETH_REGISTRY, abi: ethRegistryAbi, functionName: 'setResolver', args: [lh, resolver], label: 'samrajya.eth -> resolver' },
+  { address: ROOT_REG, abi: rootRegAbi, functionName: 'register', args: [label, ME, registry, resolver, ensAll | (ensAll << 128n), expiry], label: `${label}.samrajya.eth` },
   { address: names, abi: A.Names.abi, functionName: 'setRegistry', args: [registry, expiry, resolver], label: 'names.setRegistry' },
   ...COLORS.map((c) => ({ address: FACTORY, abi: factoryAbi, functionName: 'deployProxy', args: [USER_REGISTRY_IMPL, salt(c), regInit(armies)], label: `${c.toLowerCase()} registry` })),
 ]);
@@ -120,14 +123,14 @@ await batch(me, [
 ]);
 await batch(me, [{ address: names, abi: A.Names.abi, functionName: 'registerGenerals', label: 'general names' }]);
 await batch(me, [
-  ...COLORS.map((c, i) => ({ address: registry, abi: regAbi, functionName: 'setSubregistry', args: [BigInt(keccak256(toBytes(c.toLowerCase()))), genRegs[i]], label: `${c.toLowerCase()}.${label}.eth -> registry` })),
+  ...COLORS.map((c, i) => ({ address: registry, abi: regAbi, functionName: 'setSubregistry', args: [BigInt(keccak256(toBytes(c.toLowerCase()))), genRegs[i]], label: `${c.toLowerCase()}.${label}.samrajya.eth -> registry` })),
   { address: armies, abi: A.Armies.abi, functionName: 'setRegistries', args: [genRegs], label: 'armies.setRegistries' },
 ]);
 const reg = [];
 for (let c = 0; c < flat.ids.length; c += 20) reg.push({ address: names, abi: A.Names.abi, functionName: 'registerCountries', args: [c, Math.min(c + 20, flat.ids.length)], label: `country names ${c}` });
 await batch(me, reg);
-try { await batch(me, [{ address: registry, abi: regAbi, functionName: 'setParent', args: [ETH_REGISTRY, label], label: 'setParent' }, ...COLORS.map((c, i) => ({ address: genRegs[i], abi: regAbi, functionName: 'setParent', args: [registry, c.toLowerCase()], label: `${c.toLowerCase()} setParent` }))]); } catch (e) { console.log('   setParent skipped', e.shortMessage || e.message); }
+try { await batch(me, [{ address: registry, abi: regAbi, functionName: 'setParent', args: [ROOT_REG, label], label: 'setParent' }, ...COLORS.map((c, i) => ({ address: genRegs[i], abi: regAbi, functionName: 'setParent', args: [registry, c.toLowerCase()], label: `${c.toLowerCase()} setParent` }))]); } catch (e) { console.log('   setParent skipped', e.shortMessage || e.message); }
 
-const out = { version: 2, title: process.env.GAME_TITLE || label, game, bank, hook, ens: names, resolver, armies, userRegistry: registry, generalRegistries: genRegs, poolManager: POOL_MANAGER, ensName: `${label}.eth`, food: tokens[0], oil: tokens[1], steel: tokens[2], gold: tokens[3], vaults, agents: vaults, generals: ais, broadcasters: bcs.map((b) => b.account.address), admin: ME, block: Number(startBlock) };
+const out = { version: 2, title: process.env.GAME_TITLE || label, game, bank, hook, ens: names, resolver, armies, userRegistry: registry, generalRegistries: genRegs, poolManager: POOL_MANAGER, ensName: `${label}.samrajya.eth`, ensRoot: 'samrajya.eth', rootRegistry: ROOT_REG, food: tokens[0], oil: tokens[1], steel: tokens[2], gold: tokens[3], vaults, agents: vaults, generals: ais, broadcasters: bcs.map((b) => b.account.address), admin: ME, block: Number(startBlock) };
 fs.writeFileSync(deploymentsPath, JSON.stringify(out, null, 2));
 console.log('done', out);
