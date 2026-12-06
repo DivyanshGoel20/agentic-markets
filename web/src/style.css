@@ -252,3 +252,15 @@ body.home { background: var(--walnut); }
 .warcard .tally { display: flex; gap: 12px; margin-top: 10px; font-size: 14px; color: var(--ink-2); }
 .warcard .tally span { display: inline-flex; align-items: center; gap: 4px; }
 .warcard .tally i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+/* top bar fit, round 2 */
+#topbar { gap: 10px; padding: 0 12px; }
+#topbar .logo b { font-size: 21px; }
+.game-pick { max-width: 200px; text-overflow: ellipsis; }
+#order { padding-left: 10px; gap: 4px; }
+#order .seal { width: 32px; height: 32px; }
+#order .seal svg { width: 28px; height: 28px; }
+#order .now-txt { max-width: 230px; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+#topbar .tools { gap: 4px; flex: none; }
+#topbar .tools .btn { white-space: nowrap; padding: 0 9px; }
+@media (max-width: 1800px) { #pips { display: none; } }
+@media (max-width: 1450px) { #t-world, #t-follow { display: none; } }

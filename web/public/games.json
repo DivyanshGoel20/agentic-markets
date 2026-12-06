@@ -10,5 +10,11 @@
     "title": "War II",
     "ensName": "samrajya2.eth",
     "game": "0x7e008ab8e6e175bfc88e016d4fc8ee7233bb3f0b"
+  },
+  {
+    "id": "samrajya3",
+    "title": "War III",
+    "ensName": "samrajya3.eth",
+    "game": "0x5c22d4a9d0b8f39372449a05f786d31344847afb"
   }
 ]

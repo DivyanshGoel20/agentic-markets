@@ -7,6 +7,8 @@ import { merge } from 'topojson-client';
 import { resIcon, resSvg, unitShape } from './icons.js';
 import { PLAYERS, EPITHET, COLOR, COLOR_DEEP, COLOR_HI, crest } from './crests.js';
 import { client, loadAll, readWorld, syncEvents, generalName, RES, TIER, MODE, ROMAN, esc, U } from './data.js';
+import { createWalletClient, custom } from 'viem';
+import { sepolia } from 'viem/chains';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -390,6 +392,30 @@ drawer('#t-chronicle', '#chronicle'); drawer('#t-exchange', '#exchange');
 $('#c-close').onclick = () => { $('#chronicle').classList.add('closed'); $('#t-chronicle').classList.remove('on'); };
 $('#e-close').onclick = () => { $('#exchange').classList.add('closed'); $('#t-exchange').classList.remove('on'); };
 
+// ------------------------------------------------------------------ pause / resume (the war's commander only)
+function renderPause() {
+  const b = $('#t-pause');
+  if (!state || !state.started || state.finished) { b.hidden = true; return; }
+  b.hidden = false;
+  b.textContent = state.paused ? '▶ Resume' : '❚❚ Pause';
+  b.classList.toggle('on', !!state.paused);
+}
+$('#t-pause').onclick = async () => {
+  const want = !state?.paused;
+  if (!window.ethereum) { toast('Connect the commander wallet (e.g. MetaMask) to pause or resume this war'); return; }
+  try {
+    const wallet = createWalletClient({ chain: sepolia, transport: custom(window.ethereum) });
+    const [account] = await wallet.requestAddresses();
+    if (account.toLowerCase() !== dep.admin.toLowerCase()) { toast(`Only the commander of ${esc(dep.title || 'this war')} can ${want ? 'pause' : 'resume'} it`); return; }
+    await wallet.switchChain({ id: sepolia.id }).catch(() => {});
+    $('#t-pause').textContent = want ? 'Pausing…' : 'Resuming…';
+    const hash = await wallet.writeContract({ account, address: dep.game, abi: abi.game, functionName: 'setPaused', args: [want] });
+    await client.waitForTransactionReceipt({ hash });
+    toast(want ? '❚❚ The war is paused' : '▶ The war resumes');
+    tick();
+  } catch (e) { toast(esc(e.shortMessage || e.message)); renderPause(); }
+};
+
 // ------------------------------------------------------------------ loop
 async function loadMemos() {
   await Promise.all([1, 2, 3, 4].map(async (p) => {
@@ -409,7 +435,7 @@ async function tick() {
     state = w;
     if (first || fresh.some((e) => e.name === 'Swapped')) rebuildPrices();
     if (first || fresh.some((e) => e.name === 'Thought')) loadMemos().then(renderRail);
-    paint(); overlays(); renderTop(); renderRail(); renderPools(); renderFeed();
+    paint(); overlays(); renderTop(); renderRail(); renderPools(); renderFeed(); renderPause();
     if (!first) react(fresh);
     first = false;
     if (w.finished && !shownVictory) {
