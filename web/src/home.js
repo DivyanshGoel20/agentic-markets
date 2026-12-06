@@ -34,11 +34,11 @@ drawHero(null);
 function renderGenerals(world) {
   $('#gcards').innerHTML = [1, 2, 3, 4].map((p) => {
     const lands = world ? world.countries.filter((c) => c.owner === p).length : 0;
-    const troops = world ? world.countries.filter((c) => c.owner === p).reduce((s, c) => s + c.troops, 0) : 0;
+    const troops = world ? world.countries.filter((c) => c.owner === p).reduce((s, c) => s + c.troops, 0) + world.armies.filter((a) => a.owner === p).reduce((s, a) => s + a.troops, 0) : 0;
     return `<div class="gcard parchment" style="--c:${COLOR[p]};--cd:${COLOR_DEEP[p]}">${crest(p, 72)}
       <h3>${PLAYERS[p]}</h3><div class="ep">${EPITHET[p]}</div><p>${BLURB[p]}</p>
       <div class="ens">${PLAYERS[p].toLowerCase()}.${esc(ens)}</div>
-      ${world?.started ? `<div class="stat"><span><b>${lands}</b> lands</span><span><b>${troops}</b> troops</span></div>` : ''}</div>`;
+      ${world?.started ? `<div class="stat"><span title="Countries this general rules right now"><b>${lands}</b> countries ruled</span><span title="Every soldier this general has: garrisons plus armies on the march"><b>${troops}</b> soldiers</span></div>` : ''}</div>`;
   }).join('');
 }
 renderGenerals(null);
