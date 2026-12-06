@@ -1,0 +1,66 @@
+{
+  "version": 2,
+  "marketResolver": "0xab0e5b3ad9b543d023544252877882c7330e9e65",
+  "pools": [
+    {
+      "name": "food-market.war5.samrajya.eth",
+      "poolId": "0x0c201aeb3df23d34e83ef1823fbabe7e2229d123da7ac13c6e5b80fd327431a0"
+    },
+    {
+      "name": "oil-market.war5.samrajya.eth",
+      "poolId": "0x38fcbdb0a6d25a06ac9590c5b03e26c399ee00585283bd98b6b3c6fe95ee03a6"
+    },
+    {
+      "name": "steel-market.war5.samrajya.eth",
+      "poolId": "0xcb7efebde364d0ae6a11f6f72f397ef16b38f646e48a2b1aa9093c5275fbc49b"
+    }
+  ],
+  "title": "War V",
+  "game": "0x5681dca6cd1cdf22fdc5aa02a2010d9f6aa55b73",
+  "bank": "0x727cbe03778c7dbb2b221e8e305a4ecd2a6bbd59",
+  "hook": "0xdE08464Fea80eE223a8b0eCE610Cadc8697d0880",
+  "ens": "0xddf24f7205a6c5894450119faa67a9515651a9a3",
+  "resolver": "0xec516b5e2e86c25d4f8a24164081c8ee24eeada1",
+  "armies": "0x9159ac5f9931976f6e6b8958bfb9b1cb40ad5495",
+  "userRegistry": "0x3DC327f8CD0c7DCBe18ADE3776cc87F327eA8EDe",
+  "generalRegistries": [
+    "0x6a3437f46413Efe74566A7CDFA823b501B7B467b",
+    "0xce7C3613a75d079c61AF5B26d3a9c2CfEa617AC6",
+    "0x8b87CA2B9A95046AdEE9aa76387c8b9D95430e7e",
+    "0x5d173E4a2BFacE813E4Ad5AFfE02fAC72094f3ea"
+  ],
+  "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+  "ensName": "war5.samrajya.eth",
+  "ensRoot": "samrajya.eth",
+  "rootRegistry": "0x1B53b54876DC36aa128A97Bd6fB7b11A3a5cceFA",
+  "food": "0x384e6d890a2c265917d130a684e07b881733595e",
+  "oil": "0x37e2d636cec1eababebea583c21a623daf2a5547",
+  "steel": "0x883fb767189aac90f1038923beed4a7d9ceafd99",
+  "gold": "0xfe69ee9257ddf1148cd99ee2cddba5a96f434eaf",
+  "vaults": [
+    "0x7BE736D67A8264C97B962b6F7f339C9E2736B2F7",
+    "0x684FaA8Bcb57848263637096FD729B29A9196084",
+    "0x76e9bd5f7980ff750f71d562B772eB118cDAf91b",
+    "0x33EA3e73733bfC1a03C241fC815f018FAa747DD1"
+  ],
+  "agents": [
+    "0x7BE736D67A8264C97B962b6F7f339C9E2736B2F7",
+    "0x684FaA8Bcb57848263637096FD729B29A9196084",
+    "0x76e9bd5f7980ff750f71d562B772eB118cDAf91b",
+    "0x33EA3e73733bfC1a03C241fC815f018FAa747DD1"
+  ],
+  "generals": [
+    "0x390a212CBB1d4346438B27aFedADcdecA3E48263",
+    "0x3F3cAe621591fe59E4bFfBA2F4Aa6BcADa5db256",
+    "0x074D46D936145c33d7f566837463384463d9674f",
+    "0x1C088CE79f913E8c8B81997F604B4080abFF8DD8"
+  ],
+  "broadcasters": [
+    "0x645Cc31393a7eff89E93b3002C23e9b214765EA6",
+    "0x618A129122085A0EC01ba27d126828b48e031b35",
+    "0x661ef75Cbd56287C053d7047b83Ba8C9666220B8",
+    "0x2faFd2Fc2160A8a064494EcCf43147245aE256a7"
+  ],
+  "admin": "0x14faeE0C475d51C738eCB0382b4b3e902032b1f9",
+  "block": 12283400
+}
