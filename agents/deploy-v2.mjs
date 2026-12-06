@@ -23,7 +23,7 @@ const me = wallet(process.env.SEPOLIA_PRIVATE_KEY);
 const ME = me.account.address;
 // a war lives at <WAR>.samrajya.eth (e.g. WAR=war4), registered in samrajya.eth's root registry
 const label = process.env.WAR || process.env.ENS_LABEL;
-if (!label) throw new Error('set WAR=war4 (the war's subname under samrajya.eth)');
+if (!label) throw new Error('set WAR=war4 (the subname of samrajya.eth for this war)');
 const ROOT_REG = JSON.parse(fs.readFileSync(path.join(ROOT, 'contracts/deployments/sepolia.json'))).rootRegistry;
 const COLORS = ['RED', 'GREEN', 'BLUE', 'YELLOW'];
 const aiKeys = COLORS.map((c) => process.env[`AGENT_${c}_KEY`]);
