@@ -2,7 +2,7 @@ import { geoNaturalEarth1, geoPath, geoGraticule10 } from 'd3-geo';
 import { merge } from 'topojson-client';
 import { resSvg, unitShape } from './icons.js';
 import { PLAYERS, EPITHET, BLURB, COLOR, COLOR_DEEP, crest } from './crests.js';
-import { loadAll, loadDeployment, readWorld, esc } from './data.js';
+import { loadAll, loadDeployment, readWorld, esc, RUNNER_URL } from './data.js';
 
 const $ = (s) => document.querySelector(s);
 const { topo, countries, games, dep, abi } = await loadAll();
@@ -114,3 +114,50 @@ async function refresh() {
 refresh();
 setInterval(refresh, 15000);
 addEventListener('resize', () => refresh());
+
+// ------------------------------------------------------------------ start a new war (homepage only)
+const nwModal = $('#newwar-modal'), nwLog = $('#nw-log'), nwGo = $('#nw-go');
+const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+const runnerBase = RUNNER_URL || (isLocal ? 'http://localhost:8787' : null);
+let nwPoll = null;
+const closeNW = () => { nwModal.hidden = true; if (nwPoll) { clearInterval(nwPoll); nwPoll = null; } };
+document.querySelectorAll('[data-newwar]').forEach((el) => (el.onclick = (e) => { e.preventDefault(); nwModal.hidden = false; }));
+$('#nw-close').onclick = closeNW;
+nwModal.onclick = (e) => { if (e.target === nwModal) closeNW(); };
+if (new URLSearchParams(location.search).has('newwar')) nwModal.hidden = false;
+
+nwGo.onclick = async () => {
+  const rounds = Number($('#nw-rounds').value || 30);
+  const label = $('#nw-label').value.trim();
+  const title = $('#nw-title').value.trim();
+  nwLog.hidden = false;
+  if (!runnerBase) { nwLog.textContent = 'The war server is not configured (VITE_RUNNER_URL).'; return; }
+  nwGo.disabled = true;
+  nwGo.textContent = 'Deploying…';
+  nwLog.textContent = 'Waking the war server (it can take up to a minute if it was asleep)…\n';
+  try {
+    const r = await fetch(`${runnerBase}/api/new-war`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rounds, label, title }) });
+    const res = await r.json().catch(() => ({}));
+    if (r.status === 409) nwLog.textContent = 'A war is already being deployed. Following its progress…\n';
+    else if (!r.ok) throw new Error(res.error || `server answered ${r.status}`);
+    nwLog.textContent += 'Deploying the war contracts, ENS names, Uniswap pools and Bloxchain vaults. This takes 15–30 minutes on Sepolia.\n';
+    nwPoll = setInterval(async () => {
+      try {
+        const st = await fetch(`${runnerBase}/api/new-war`).then((x) => x.json());
+        if (st.log) { nwLog.textContent = st.log; nwLog.scrollTop = nwLog.scrollHeight; }
+        if (st.done && st.gameId) {
+          clearInterval(nwPoll); nwPoll = null;
+          nwGo.textContent = 'Opening the war…';
+          setTimeout(() => { location.href = `/war.html?game=${st.gameId}`; }, 1500);
+        } else if (!st.running && st.error) {
+          clearInterval(nwPoll); nwPoll = null;
+          nwLog.textContent += `\n\nFailed: ${st.error}`;
+          nwGo.disabled = false; nwGo.textContent = 'Deploy & Start War';
+        }
+      } catch {}
+    }, 3000);
+  } catch (e) {
+    nwLog.textContent = `Could not reach the war server (${runnerBase}).\n\n${e.message}`;
+    nwGo.disabled = false; nwGo.textContent = 'Deploy & Start War';
+  }
+};

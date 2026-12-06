@@ -18,9 +18,15 @@ export function wallet(pk) {
   return { account, client: createWalletClient({ account, chain: sepolia, transport: http(RPC, { retryCount: 5, timeout: 60_000 }) }) };
 }
 
+// Compiled contracts: from a local Foundry build if present, else the copies shipped in agents/artifacts
+// (so a server without Foundry, e.g. Render, can still deploy new wars).
 export function artifact(file, name = file) {
-  const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'contracts/out', `${file}.sol`, `${name}.json`)));
-  return { abi: j.abi, bytecode: j.bytecode.object };
+  const built = path.join(ROOT, 'contracts/out', `${file}.sol`, `${name}.json`);
+  if (fs.existsSync(built)) {
+    const j = JSON.parse(fs.readFileSync(built));
+    return { abi: j.abi, bytecode: j.bytecode.object };
+  }
+  return JSON.parse(fs.readFileSync(path.join(ROOT, 'agents/artifacts', `${file}.${name}.json`)));
 }
 
 // which game: GAME=<name> picks contracts/deployments/<name>.json (default: sepolia.json, the main game)

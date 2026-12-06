@@ -146,6 +146,14 @@ for (let c = 0; c < flat.ids.length; c += 20) reg.push({ address: names, abi: A.
 await batch(me, reg);
 try { await batch(me, [{ address: registry, abi: regAbi, functionName: 'setParent', args: [ROOT_REG, label], label: 'setParent' }, ...COLORS.map((c, i) => ({ address: genRegs[i], abi: regAbi, functionName: 'setParent', args: [registry, c.toLowerCase()], label: `${c.toLowerCase()} setParent` }))]); } catch (e) { console.log('   setParent skipped', e.shortMessage || e.message); }
 
-const out = { version: 2, title: process.env.GAME_TITLE || label, game, bank, hook, ens: names, resolver, armies, userRegistry: registry, generalRegistries: genRegs, poolManager: POOL_MANAGER, ensName: `${label}.samrajya.eth`, ensRoot: 'samrajya.eth', rootRegistry: ROOT_REG, food: tokens[0], oil: tokens[1], steel: tokens[2], gold: tokens[3], vaults, agents: vaults, generals: ais, broadcasters: bcs.map((b) => b.account.address), admin: ME, block: Number(startBlock) };
+console.log('8. ENS names for the Uniswap v4 pools');
+const MR = artifact('MarketResolver');
+const [mr] = await batch(me, [{ deploy: MR, args: [bank], label: 'MarketResolver' }]);
+const regRegAbi = parseAbi(['function register(string label, address owner, address registry, address resolver, uint256 roleBitmap, uint64 expiry) returns (uint256)']);
+await batch(me, ['food', 'oil', 'steel'].map((m) => ({ address: registry, abi: regRegAbi, functionName: 'register', args: [`${m}-market`, ME, '0x0000000000000000000000000000000000000000', mr.contractAddress, 0n, expiry], label: `${m}-market.${label}.samrajya.eth` })));
+const pools = [];
+for (let i = 0; i < 3; i++) pools.push({ name: `${['food', 'oil', 'steel'][i]}-market.${label}.samrajya.eth`, poolId: await publicClient.readContract({ address: mr.contractAddress, abi: MR.abi, functionName: 'text', args: [i, 'poolId'] }) });
+
+const out = { version: 2, marketResolver: mr.contractAddress, pools, title: process.env.GAME_TITLE || label, game, bank, hook, ens: names, resolver, armies, userRegistry: registry, generalRegistries: genRegs, poolManager: POOL_MANAGER, ensName: `${label}.samrajya.eth`, ensRoot: 'samrajya.eth', rootRegistry: ROOT_REG, food: tokens[0], oil: tokens[1], steel: tokens[2], gold: tokens[3], vaults, agents: vaults, generals: ais, broadcasters: bcs.map((b) => b.account.address), admin: ME, block: Number(startBlock) };
 fs.writeFileSync(deploymentsPath, JSON.stringify(out, null, 2));
 console.log('done', out);

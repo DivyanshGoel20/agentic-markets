@@ -5,7 +5,10 @@ import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { keccak256, toBytes, parseAbi } from 'viem';
-import { publicClient } from './lib/chain.mjs';
+import { publicClient, wallet } from './lib/chain.mjs';
+import { restoreAll, publishWar } from './lib/directory.mjs';
+
+await restoreAll().catch(() => {});
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(DIR, '..');
@@ -55,6 +58,7 @@ console.log(`=== Launching ${title} (${label}.samrajya.eth, id=${gameId}, rounds
 execFileSync(process.execPath, [path.join(DIR, 'deploy-v2.mjs')], { cwd: DIR, env, stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(DIR, 'start.mjs'), String(rounds)], { cwd: DIR, env, stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(DIR, 'export-web.mjs')], { cwd: DIR, env, stdio: 'inherit' });
+await publishWar(wallet(process.env.SEPOLIA_PRIVATE_KEY), gameId); // on-chain, so the war survives server restarts
 
 console.log(`=== ${title} is live! Watch at /war.html?game=${gameId} ===`);
 if (!noRun) {

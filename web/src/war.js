@@ -402,7 +402,7 @@ function renderPools() {
       <svg class="spark" viewBox="0 0 100 46" preserveAspectRatio="none"><line x1="0" x2="100" y1="${y(1)}" y2="${y(1)}" stroke="#a88a52" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="#6b3d16" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
       <div class="res"><span>${Math.round(p.res)} ${RES[r].toLowerCase()} in pool</span><span>${Math.round(p.gold)} gold</span></div>
       ${dep.pools?.[r] ? `<div class="poolname" title="Uniswap v4 Pool ID ${dep.pools[r].poolId}">${esc(dep.pools[r].name)}</div>
-      <div class="poollinks"><a href="https://sepolia.app.ens.domains/${dep.pools[r].name}" target="_blank" rel="noopener">ENS ↗</a><a href="https://sepolia.etherscan.io/address/${dep.hook}#events" target="_blank" rel="noopener" title="Every swap in these pools passes the game's gate hook">Swaps ↗</a><a href="https://sepolia.etherscan.io/address/${dep.poolManager}" target="_blank" rel="noopener" title="The Uniswap v4 PoolManager that holds the pool">PoolManager ↗</a></div>` : ''}</div>`;
+      <div class="poollinks"><a href="https://sepolia.app.ens.domains/${dep.pools[r].name}" target="_blank" rel="noopener">ENS ↗</a><a href="https://sepolia.etherscan.io/address/${dep.hook}#events" target="_blank" rel="noopener" title="Every swap in these pools passes the game's gate hook">Swaps ↗</a></div>` : ''}</div>`;
   }).join('');
 }
 function rebuildPrices() {
@@ -591,61 +591,3 @@ if (params.get('focus')) { const c = countries.find((x) => x.id === params.get('
 if (params.get('card')) { const c = countries.find((x) => x.id === params.get('card')); if (c) openCard(c.i); }
 if (params.has('legend')) $('#legend').hidden = false;
 
-// ------------------------------------------------------------------ start new war modal
-const nwModal = $('#newwar-modal');
-const nwLog = $('#nw-log');
-const nwGo = $('#nw-go');
-let nwPoll = null;
-
-function openNewWar() { nwModal.hidden = false; }
-function closeNewWar() { nwModal.hidden = true; if (nwPoll) { clearInterval(nwPoll); nwPoll = null; } }
-$('#t-newwar').onclick = openNewWar;
-$('#nw-close').onclick = closeNewWar;
-nwModal.onclick = (e) => { if (e.target === nwModal) closeNewWar(); };
-if (params.has('newwar')) openNewWar();
-
-nwGo.onclick = async () => {
-  const rounds = Number($('#nw-rounds').value || 30);
-  const label = $('#nw-label').value.trim();
-  const title = $('#nw-title').value.trim();
-  const base = runnerBase();
-  nwLog.hidden = false;
-  if (base === null) {
-    nwLog.textContent = 'Runner server is not configured (set VITE_RUNNER_URL in Vercel to your Render server URL).';
-    return;
-  }
-  nwGo.disabled = true;
-  nwGo.textContent = 'Deploying…';
-  nwLog.textContent = 'Starting deployment…\n';
-  try {
-    const r = await fetch(`${base}/api/new-war`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rounds, label, title }),
-    });
-    if (r.status === 404 || r.status === 405) {
-      throw new Error('Runner API not found');
-    }
-    const res = await r.json();
-    if (!r.ok) throw new Error(res.error || 'Failed to start');
-    nwPoll = setInterval(async () => {
-      try {
-        const st = await fetch(`${base}/api/new-war`).then((x) => x.json());
-        if (st.log) { nwLog.textContent = st.log; nwLog.scrollTop = nwLog.scrollHeight; }
-        if (st.done && st.gameId) {
-          clearInterval(nwPoll); nwPoll = null;
-          nwGo.textContent = 'Opening War…';
-          setTimeout(() => { location.search = `?game=${st.gameId}`; }, 1000);
-        } else if (!st.running && st.error) {
-          clearInterval(nwPoll); nwPoll = null;
-          nwGo.disabled = false;
-          nwGo.textContent = 'Deploy & Start War';
-        }
-      } catch {}
-    }, 1500);
-  } catch (e) {
-    nwLog.textContent = `Could not reach the runner server (${base || location.origin}).\n\nDetails: ${e.message}`;
-    nwGo.disabled = false;
-    nwGo.textContent = 'Deploy & Start War';
-  }
-};

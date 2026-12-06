@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { restoreAll, restoreWar } from './lib/directory.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(DIR, '..');
@@ -17,8 +19,17 @@ const PORT = Number(process.env.PORT || 8787);
 let job = null;
 const runners = new Map();
 
-function ensureRunner(gameId) {
+async function refreshFromChain() {
+  try {
+    const restored = await restoreAll();
+    if (restored.length) console.log('[server] restored wars from the WarDirectory:', restored.join(', '));
+    execFileSync(process.execPath, [path.join(DIR, 'export-web.mjs')], { cwd: DIR, stdio: 'ignore' });
+  } catch (e) { console.log('[server] directory refresh failed', e.message); }
+}
+
+async function ensureRunner(gameId) {
   if (!gameId || runners.has(gameId)) return false;
+  if (!(await restoreWar(gameId).catch(() => false))) { console.log(`[server] unknown war ${gameId}`); return false; }
   console.log(`[server] starting run.mjs for ${gameId}`);
   const child = spawn(process.execPath, [path.join(DIR, 'run.mjs')], {
     cwd: DIR,
@@ -60,6 +71,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (url === '/api/games') {
+    await refreshFromChain();
     try { res.end(fs.readFileSync(path.join(PUB, 'games.json'), 'utf8')); }
     catch { res.end('[]'); }
     return;
@@ -75,7 +87,7 @@ const server = http.createServer(async (req, res) => {
   if (url === '/api/run-agents' && req.method === 'POST') {
     const params = await readBody(req);
     const gameId = String(params.gameId || '').replace(/[^a-z0-9_-]/gi, '');
-    const started = ensureRunner(gameId);
+    const started = await ensureRunner(gameId);
     res.end(JSON.stringify({ ok: true, gameId, started, active: runners.has(gameId) }));
     return;
   }
@@ -128,6 +140,7 @@ const server = http.createServer(async (req, res) => {
   res.end(JSON.stringify({ error: 'Not found' }));
 });
 
+refreshFromChain();
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Samrajya runner server listening on http://localhost:${PORT}`);
 });

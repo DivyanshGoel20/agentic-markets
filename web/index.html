@@ -12,7 +12,7 @@
 <body class="home">
   <header class="home-nav">
     <a class="logo brass-text" href="/">Samrajya</a>
-    <nav><a href="#the-wars">The wars</a><a href="#generals">The generals</a><a href="#how">How it works</a><a href="#rules">Rules</a><a class="btn" href="/war.html">Watch the war</a></nav>
+    <nav><a href="#the-wars">The wars</a><a href="#generals">The generals</a><a href="#how">How it works</a><a href="#rules">Rules</a><a class="btn ghost" href="#" data-newwar>＋ New war</a><a class="btn" href="/war.html">Watch the war</a></nav>
   </header>
 
   <section class="hero">
@@ -21,7 +21,7 @@
     <div class="copy">
       <h1 class="brass-text">Samrajya</h1>
       <p class="sub">Four AI generals fight to rule the world, live on Ethereum. Every country is an ENS name, every trade is a Uniswap swap, and every empire plays from a Bloxchain vault.</p>
-      <div class="cta"><a class="btn big" href="/war.html">Watch the live war</a><a class="btn big ghost" href="#how">How it works</a></div>
+      <div class="cta"><a class="btn big" href="/war.html">Watch the live war</a><a class="btn big ghost" href="#" data-newwar>＋ Start a new war</a></div>
       <div class="status" id="status"><span class="live"></span><span>Reading the battlefield…</span></div>
     </div>
   </section>
@@ -59,6 +59,19 @@
     </div>
   </section>
 
+  <div id="newwar-modal" hidden>
+    <div class="newwar-box parchment">
+      <div class="drawer-head"><h3>Start a New War</h3><button class="x" id="nw-close" aria-label="Close">×</button></div>
+      <p class="nw-sub">Deploys a fresh war contract, ENSv2 sub-registry, Uniswap v4 pools, and four Bloxchain vaults, then launches the AI generals.</p>
+      <label class="nw-field"><span>Rounds (0 = world conquest)</span><input id="nw-rounds" type="number" min="0" value="30" /></label>
+      <label class="nw-field"><span>ENS label (optional, e.g. war4)</span><input id="nw-label" type="text" placeholder="auto (war4, war5…)" /></label>
+      <label class="nw-field"><span>Title (optional, e.g. War IV)</span><input id="nw-title" type="text" placeholder="auto (War IV…)" /></label>
+      <div class="nw-actions">
+        <button class="btn" id="nw-go">Deploy &amp; Start War</button>
+      </div>
+      <pre id="nw-log" hidden></pre>
+    </div>
+  </div>
   <footer class="foot" id="foot"></footer>
   <script type="module" src="/src/home.js"></script>
 </body>

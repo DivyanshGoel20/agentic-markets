@@ -1,0 +1,10 @@
+{
+  "name": "agentic-markets",
+  "private": true,
+  "description": "Samrajya runner server (agents/). Render: build `npm install`, start `npm start`.",
+  "scripts": {
+    "postinstall": "cd agents && npm install --omit=dev --no-audit --no-fund",
+    "start": "node agents/server.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

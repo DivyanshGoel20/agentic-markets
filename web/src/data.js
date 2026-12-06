@@ -23,13 +23,34 @@ export const client = createPublicClient({
 
 export const RUNNER_URL = (import.meta.env.VITE_RUNNER_URL || '').replace(/\/+$/, '');
 
+const DIRECTORY_ABI = [
+  { type: 'function', name: 'ids', stateMutability: 'view', inputs: [], outputs: [{ type: 'string[]' }] },
+  { type: 'function', name: 'record', stateMutability: 'view', inputs: [{ type: 'string' }], outputs: [{ type: 'string' }] },
+];
+const directoryCache = new Map();
+const romanSort = (a, b) => a.title.localeCompare(b.title, 'en', { numeric: true });
+
+/** Every war: the on-chain WarDirectory (survives server restarts), merged with the static list. */
+export async function loadGames() {
+  const games = await fetch('/games.json').then((r) => r.json()).catch(() => []);
+  try {
+    const { address } = await fetch('/war-directory.json').then((r) => r.json());
+    const ids = await client.readContract({ address, abi: DIRECTORY_ABI, functionName: 'ids' });
+    await Promise.all(ids.map(async (id) => {
+      const dep = JSON.parse(await client.readContract({ address, abi: DIRECTORY_ABI, functionName: 'record', args: [id] }));
+      directoryCache.set(id, dep);
+      if (!games.some((g) => g.id === id)) games.push({ id, title: dep.title || dep.ensName, ensName: dep.ensName, game: dep.game });
+    }));
+  } catch (e) { console.warn('war directory', e); }
+  return games.sort(romanSort);
+}
+
 /** Loads the map, the list of games, and the selected game (?game=<id>, default the first). */
 export async function loadAll(id = new URLSearchParams(location.search).get('game')) {
-  const gamesUrl = RUNNER_URL ? `${RUNNER_URL}/api/games` : '/games.json';
   const [topo, countries, games, abi] = await Promise.all([
     fetch('/countries-50m.json').then((r) => r.json()),
     fetch('/countries.json').then((r) => r.json()),
-    fetch(gamesUrl).then((r) => (r.ok ? r.json() : fetch('/games.json').then((x) => x.json()))).catch(() => fetch('/games.json').then((x) => x.json())),
+    loadGames(),
     fetch('/abi.json').then((r) => r.json()),
   ]);
   const gameId = games.some((g) => g.id === id) ? id : games[0].id;
@@ -37,13 +58,11 @@ export async function loadAll(id = new URLSearchParams(location.search).get('gam
   return { topo, countries, games, gameId, dep, abi };
 }
 export const loadDeployment = async (id) => {
-  if (RUNNER_URL) {
-    try {
-      const r = await fetch(`${RUNNER_URL}/api/games/${id}`);
-      if (r.ok) return r.json();
-    } catch {}
-  }
-  return fetch(`/games/${id}/deployment.json`).then((r) => r.json());
+  if (directoryCache.has(id)) return directoryCache.get(id);
+  const r = await fetch(`/games/${id}/deployment.json`).catch(() => null);
+  if (r?.ok) return r.json();
+  await loadGames();
+  return directoryCache.get(id);
 };
 
 const COLORS = ['red', 'green', 'blue', 'yellow'];

@@ -20,4 +20,6 @@ fs.writeFileSync(path.join(out, 'games.json'), JSON.stringify(games, null, 2));
 const main = JSON.parse(fs.readFileSync(path.join(depDir, 'sepolia.json')));
 fs.writeFileSync(path.join(out, 'deployment.json'), JSON.stringify(main, null, 2));
 fs.writeFileSync(path.join(out, 'abi.json'), JSON.stringify({ game: gameAbi(), bank: artifact('Bank').abi, resolver: artifact('SamrajyaResolver').abi, names: artifact('SamrajyaNames').abi }));
+const dirFile = path.join(ROOT, 'agents/war-directory.json');
+if (fs.existsSync(dirFile)) fs.copyFileSync(dirFile, path.join(out, 'war-directory.json'));
 console.log('exported', games.map((g) => `${g.title} (${g.ensName})`).join(', '));

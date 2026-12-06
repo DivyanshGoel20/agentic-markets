@@ -17,7 +17,6 @@
     <div id="roundtrack"><span class="lbl">Round <b id="round">–</b><span id="of"></span></span><div id="pips"></div></div>
     <div id="order"></div>
     <div class="tools">
-      <button class="btn ghost" id="t-newwar" title="Deploy and start a new war">＋ New War</button>
       <button class="btn ghost" id="t-pause" title="Pause or resume this war (commander wallet only)">❚❚ Pause</button>
       <button class="btn ghost on" id="t-follow" title="Camera follows the action">Follow</button>
       <button class="btn ghost on" id="t-exchange">Exchange</button>
@@ -44,19 +43,6 @@
   <div id="card" class="parchment" hidden></div>
   <div id="legend" hidden></div>
   <div id="victory" hidden></div>
-  <div id="newwar-modal" hidden>
-    <div class="newwar-box parchment">
-      <div class="drawer-head"><h3>Start a New War</h3><button class="x" id="nw-close" aria-label="Close">×</button></div>
-      <p class="nw-sub">Deploys a fresh war contract, ENSv2 sub-registry, Uniswap v4 pools, and four Bloxchain vaults, then launches the AI generals.</p>
-      <label class="nw-field"><span>Rounds (0 = world conquest)</span><input id="nw-rounds" type="number" min="0" value="30" /></label>
-      <label class="nw-field"><span>ENS label (optional, e.g. war4)</span><input id="nw-label" type="text" placeholder="auto (war4, war5…)" /></label>
-      <label class="nw-field"><span>Title (optional, e.g. War IV)</span><input id="nw-title" type="text" placeholder="auto (War IV…)" /></label>
-      <div class="nw-actions">
-        <button class="btn" id="nw-go">Deploy &amp; Start War</button>
-      </div>
-      <pre id="nw-log" hidden></pre>
-    </div>
-  </div>
   <script type="module" src="/src/war.js"></script>
 </body>
 </html>
