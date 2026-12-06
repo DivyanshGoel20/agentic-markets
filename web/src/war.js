@@ -6,7 +6,7 @@ import { easeCubicInOut } from 'd3-ease';
 import { merge } from 'topojson-client';
 import { resIcon, resSvg, unitShape } from './icons.js';
 import { PLAYERS, EPITHET, COLOR, COLOR_DEEP, COLOR_HI, crest } from './crests.js';
-import { client, sepoliaChain, loadAll, readWorld, syncEvents, generalName, RES, TIER, MODE, ROMAN, esc, U } from './data.js';
+import { client, sepoliaChain, RUNNER_URL, loadAll, readWorld, syncEvents, generalName, RES, TIER, MODE, ROMAN, esc, U } from './data.js';
 import { createWalletClient, custom } from 'viem';
 
 const $ = (s) => document.querySelector(s);
@@ -38,12 +38,16 @@ let stepStatus = null;
 let reactRun = 0;
 let ensuredRunner = false;
 const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-const runnerBase = () => (localStorage.getItem('samrajya_runner') || (isLocal ? '' : 'http://localhost:8787')).replace(/\/+$/, '');
-const wakeAgents = () => fetch(`${runnerBase()}/api/run-agents`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ gameId }),
-}).catch(() => {});
+const runnerBase = () => RUNNER_URL || (isLocal ? '' : null);
+const wakeAgents = () => {
+  const base = runnerBase();
+  if (base === null) return;
+  fetch(`${base}/api/run-agents`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gameId }),
+  }).catch(() => {});
+};
 
 // ------------------------------------------------------------------ map scaffold
 const svg = select('#map');
@@ -546,7 +550,7 @@ async function tick() {
   if (busy) return; busy = true;
   try {
     const base = runnerBase();
-    const statusUrl = base ? `${base}/api/live-status` : '/live-status.json';
+    const statusUrl = base === null ? '/live-status.json' : `${base}/api/live-status`;
     const [w, fresh, ls] = await Promise.all([
       readWorld(dep, abi),
       syncEvents(dep, abi, ev),
@@ -593,10 +597,7 @@ const nwLog = $('#nw-log');
 const nwGo = $('#nw-go');
 let nwPoll = null;
 
-function openNewWar() {
-  $('#nw-runner').value = localStorage.getItem('samrajya_runner') || (isLocal ? '' : 'http://localhost:8787');
-  nwModal.hidden = false;
-}
+function openNewWar() { nwModal.hidden = false; }
 function closeNewWar() { nwModal.hidden = true; if (nwPoll) { clearInterval(nwPoll); nwPoll = null; } }
 $('#t-newwar').onclick = openNewWar;
 $('#nw-close').onclick = closeNewWar;
@@ -607,11 +608,12 @@ nwGo.onclick = async () => {
   const rounds = Number($('#nw-rounds').value || 30);
   const label = $('#nw-label').value.trim();
   const title = $('#nw-title').value.trim();
-  const customRunner = $('#nw-runner').value.trim();
-  if (customRunner) localStorage.setItem('samrajya_runner', customRunner);
-  else localStorage.removeItem('samrajya_runner');
   const base = runnerBase();
   nwLog.hidden = false;
+  if (base === null) {
+    nwLog.textContent = 'Runner server is not configured (set VITE_RUNNER_URL in Vercel to your Render server URL).';
+    return;
+  }
   nwGo.disabled = true;
   nwGo.textContent = 'Deploying…';
   nwLog.textContent = 'Starting deployment…\n';
@@ -622,7 +624,7 @@ nwGo.onclick = async () => {
       body: JSON.stringify({ rounds, label, title }),
     });
     if (r.status === 404 || r.status === 405) {
-      throw new Error('Runner API not found at this URL');
+      throw new Error('Runner API not found');
     }
     const res = await r.json();
     if (!r.ok) throw new Error(res.error || 'Failed to start');
@@ -642,7 +644,7 @@ nwGo.onclick = async () => {
       } catch {}
     }, 1500);
   } catch (e) {
-    nwLog.textContent = `Could not reach the Samrajya runner (${base || location.origin}).\n\nStart it once in a terminal:\n  cd agents && node server.mjs\n\nThen click "Deploy & Start War" again (or enter your hosted runner URL above).\n\nDetails: ${e.message}`;
+    nwLog.textContent = `Could not reach the runner server (${base || location.origin}).\n\nDetails: ${e.message}`;
     nwGo.disabled = false;
     nwGo.textContent = 'Deploy & Start War';
   }

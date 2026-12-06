@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: samrajya-runner
+    runtime: docker
+    dockerfilePath: ./Dockerfile.runner
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8787"
+      - key: SEPOLIA_RPC_URL
+        sync: false
+      - key: SEPOLIA_PRIVATE_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AGENT_RED_KEY
+        sync: false
+      - key: AGENT_GREEN_KEY
+        sync: false
+      - key: AGENT_BLUE_KEY
+        sync: false
+      - key: AGENT_YELLOW_KEY
+        sync: false
+      - key: AGENT_RED_BROADCASTER
+        sync: false
+      - key: AGENT_GREEN_BROADCASTER
+        sync: false
+      - key: AGENT_BLUE_BROADCASTER
+        sync: false
+      - key: AGENT_YELLOW_BROADCASTER
+        sync: false

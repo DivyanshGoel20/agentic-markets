@@ -65,6 +65,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (url.startsWith('/api/games/')) {
+    const id = url.slice('/api/games/'.length).replace(/[^a-z0-9_-]/gi, '');
+    try { res.end(fs.readFileSync(path.join(PUB, 'games', id, 'deployment.json'), 'utf8')); }
+    catch { res.statusCode = 404; res.end(JSON.stringify({ error: 'Not found' })); }
+    return;
+  }
+
   if (url === '/api/run-agents' && req.method === 'POST') {
     const params = await readBody(req);
     const gameId = String(params.gameId || '').replace(/[^a-z0-9_-]/gi, '');

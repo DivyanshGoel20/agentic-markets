@@ -1,0 +1,15 @@
+FROM node:20-bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN curl -L https://foundry.paradigm.xyz | bash && /root/.foundry/bin/foundryup
+ENV PATH="/root/.foundry/bin:${PATH}"
+
+WORKDIR /app
+COPY . .
+
+RUN cd /app/contracts && forge build
+RUN cd /app/agents && npm install --omit=dev
+
+EXPOSE 8787
+WORKDIR /app/agents
+CMD ["node", "server.mjs"]

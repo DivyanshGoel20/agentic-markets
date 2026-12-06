@@ -21,14 +21,30 @@ export const client = createPublicClient({
   transport: fallback([http('https://ethereum-sepolia-rpc.publicnode.com', { timeout: 20000 }), http('https://sepolia.gateway.tenderly.co', { timeout: 20000 })]),
 });
 
+export const RUNNER_URL = (import.meta.env.VITE_RUNNER_URL || '').replace(/\/+$/, '');
+
 /** Loads the map, the list of games, and the selected game (?game=<id>, default the first). */
 export async function loadAll(id = new URLSearchParams(location.search).get('game')) {
-  const [topo, countries, games, abi] = await Promise.all(['/countries-50m.json', '/countries.json', '/games.json', '/abi.json'].map((u) => fetch(u).then((r) => r.json())));
+  const gamesUrl = RUNNER_URL ? `${RUNNER_URL}/api/games` : '/games.json';
+  const [topo, countries, games, abi] = await Promise.all([
+    fetch('/countries-50m.json').then((r) => r.json()),
+    fetch('/countries.json').then((r) => r.json()),
+    fetch(gamesUrl).then((r) => (r.ok ? r.json() : fetch('/games.json').then((x) => x.json()))).catch(() => fetch('/games.json').then((x) => x.json())),
+    fetch('/abi.json').then((r) => r.json()),
+  ]);
   const gameId = games.some((g) => g.id === id) ? id : games[0].id;
-  const dep = await fetch(`/games/${gameId}/deployment.json`).then((r) => r.json());
+  const dep = await loadDeployment(gameId);
   return { topo, countries, games, gameId, dep, abi };
 }
-export const loadDeployment = (id) => fetch(`/games/${id}/deployment.json`).then((r) => r.json());
+export const loadDeployment = async (id) => {
+  if (RUNNER_URL) {
+    try {
+      const r = await fetch(`${RUNNER_URL}/api/games/${id}`);
+      if (r.ok) return r.json();
+    } catch {}
+  }
+  return fetch(`/games/${id}/deployment.json`).then((r) => r.json());
+};
 
 const COLORS = ['red', 'green', 'blue', 'yellow'];
 /** Names instead of addresses: a general's vault or wallet shows as red.samrajya.eth. */
