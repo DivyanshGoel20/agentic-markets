@@ -14,7 +14,7 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(DIR, '..');
 const DEP_DIR = path.join(ROOT, 'contracts/deployments');
 const ROOT_REG = JSON.parse(fs.readFileSync(path.join(DEP_DIR, 'sepolia.json'), 'utf8')).rootRegistry;
-const rootRegAbi = parseAbi(['function ownerOf(uint256 tokenId) view returns (address)']);
+const rootRegAbi = parseAbi(['function getExpiry(uint256 anyId) view returns (uint64)']);
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 async function nextWarNumber() {
@@ -28,17 +28,12 @@ async function nextWarNumber() {
     } catch {}
   }
   let n = max + 1;
-  // Also skip any warN already registered on-chain from a partial deploy
-  while (true) {
-    try {
-      const owner = await publicClient.readContract({
-        address: ROOT_REG,
-        abi: rootRegAbi,
-        functionName: 'ownerOf',
-        args: [BigInt(keccak256(toBytes(`war${n}`)))],
-      });
-      if (owner && owner !== '0x0000000000000000000000000000000000000000') { n++; continue; }
-    } catch {}
+  // Also skip any warN already registered on-chain (e.g. from a deploy that failed partway).
+  // ENSv2 token ids are not label hashes, so ask by label hash for the expiry instead of ownerOf.
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  for (;;) {
+    const exp = await publicClient.readContract({ address: ROOT_REG, abi: rootRegAbi, functionName: 'getExpiry', args: [BigInt(keccak256(toBytes(`war${n}`)))] }).catch(() => 0n);
+    if (exp > now) { n++; continue; }
     break;
   }
   return n;
