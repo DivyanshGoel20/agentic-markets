@@ -23,7 +23,8 @@ export function artifact(file, name = file) {
   return { abi: j.abi, bytecode: j.bytecode.object };
 }
 
-export const deploymentsPath = path.join(ROOT, 'contracts/deployments/sepolia.json');
+// which game: GAME=<name> picks contracts/deployments/<name>.json (default: sepolia.json, the main game)
+export const deploymentsPath = path.join(ROOT, 'contracts/deployments', `${process.env.GAME || 'sepolia'}.json`);
 export const loadDeployment = () => JSON.parse(fs.readFileSync(deploymentsPath));
 
 const BUFFER = 1.35;

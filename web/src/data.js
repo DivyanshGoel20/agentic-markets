@@ -14,10 +14,14 @@ export const client = createPublicClient({
   transport: fallback([http('https://ethereum-sepolia-rpc.publicnode.com', { timeout: 20000 }), http('https://sepolia.gateway.tenderly.co', { timeout: 20000 })]),
 });
 
-export async function loadAll() {
-  const [topo, countries, dep, abi] = await Promise.all(['/countries-50m.json', '/countries.json', '/deployment.json', '/abi.json'].map((u) => fetch(u).then((r) => r.json())));
-  return { topo, countries, dep, abi };
+/** Loads the map, the list of games, and the selected game (?game=<id>, default the first). */
+export async function loadAll(id = new URLSearchParams(location.search).get('game')) {
+  const [topo, countries, games, abi] = await Promise.all(['/countries-50m.json', '/countries.json', '/games.json', '/abi.json'].map((u) => fetch(u).then((r) => r.json())));
+  const gameId = games.some((g) => g.id === id) ? id : games[0].id;
+  const dep = await fetch(`/games/${gameId}/deployment.json`).then((r) => r.json());
+  return { topo, countries, games, gameId, dep, abi };
 }
+export const loadDeployment = (id) => fetch(`/games/${id}/deployment.json`).then((r) => r.json());
 
 const COLORS = ['red', 'green', 'blue', 'yellow'];
 /** Names instead of addresses: a general's vault or wallet shows as red.samrajya.eth. */
@@ -36,8 +40,8 @@ const erc = [{ type: 'function', name: 'balanceOf', stateMutability: 'view', inp
 export async function readWorld(dep, abi) {
   const G = { address: dep.game, abi: abi.game };
   const r = (fn, args = []) => client.readContract({ ...G, functionName: fn, args });
-  const [board, current, round, finished, winner, maxRounds, started, pending, order] = await Promise.all([
-    r('board'), r('current'), r('round'), r('finished'), r('winner'), r('maxRounds'), r('started'), r('pendingArmies'), r('order'),
+  const [board, current, round, finished, winner, maxRounds, started, pending, order, paused] = await Promise.all([
+    r('board'), r('current'), r('round'), r('finished'), r('winner'), r('maxRounds'), r('started'), r('pendingArmies'), r('order'), r('paused').catch(() => false),
   ]);
   const tokens = [dep.food, dep.oil, dep.steel, dep.gold];
   const players = dep.vaults || dep.agents;
@@ -45,7 +49,7 @@ export async function readWorld(dep, abi) {
   const pools = await Promise.all([0, 1, 2].map((x) => client.readContract({ address: dep.bank, abi: abi.bank, functionName: 'poolState', args: [x] }).then((s) => ({ res: Number(s[2]) / U, gold: Number(s[3]) / U, price: Number(s[4]) / U }))));
   const [armies, ids] = pending;
   return {
-    started, finished, winner: Number(winner), round: Number(round), maxRounds: Number(maxRounds), current: Number(current), order: started ? order.map(Number) : [],
+    started, finished, paused, winner: Number(winner), round: Number(round), maxRounds: Number(maxRounds), current: Number(current), order: started ? order.map(Number) : [],
     countries: board.map((c, i) => ({ i, tier: c.tier, res: c.res, level: c.level, owner: c.owner, troops: Number(c.troops), coastal: c.coastal })),
     armies: armies.map((a, j) => ({ id: Number(ids[j]), owner: a.owner, mode: a.mode, from: a.from, to: a.to, troops: Number(a.troops), arriveRound: Number(a.arriveRound) })),
     balances, pools,

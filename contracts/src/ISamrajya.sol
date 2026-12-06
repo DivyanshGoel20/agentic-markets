@@ -14,6 +14,7 @@ interface ISamrajya {
     function setPlayers(address[4] calldata agents_, string[4] calldata labels_) external;
     function start(uint32 maxRounds_, uint256 seed) external;
     function forceEndTurn() external;
+    function setPaused(bool on) external;
     // actions
     function build(uint16 c, uint32 n) external;
     function upgrade(uint16 c) external;
@@ -54,6 +55,7 @@ interface ISamrajya {
     function armyCount() external view returns (uint256);
     function trade(uint256 id) external view returns (GameBase.Trade memory);
     function tradeCount() external view returns (uint256);
+    function paused() external view returns (bool);
     function attackedThisRound(uint8 p) external view returns (bool);
     function distanceKm(uint16 a, uint16 b) external view returns (uint256);
     function travel(uint16 from, uint16 to, uint8 mode) external view returns (bool ok, uint32 rounds);

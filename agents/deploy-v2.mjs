@@ -117,15 +117,17 @@ await batch(me, [
   { address: game, abi: GAME.abi, functionName: 'setPlayers', args: [vaults, ['Red', 'Green', 'Blue', 'Yellow']], label: 'setPlayers (vaults)' },
   { address: names, abi: A.Names.abi, functionName: 'setHolders', args: [vaults, ais], label: 'name holders' },
   { address: game, abi: GAME.abi, functionName: 'setWiring', args: [bank, names, '0x0000000000000000000000000000000000000000'], label: 'game.setWiring' },
-  ...COLORS.map((c, i) => ({ address: registry, abi: regAbi, functionName: 'setSubregistry', args: [BigInt(keccak256(toBytes(c.toLowerCase()))), genRegs[i]], label: `${c.toLowerCase()}.samrajya.eth -> registry` })),
-  { address: armies, abi: A.Armies.abi, functionName: 'setRegistries', args: [genRegs], label: 'armies.setRegistries' },
 ]);
 await batch(me, [{ address: names, abi: A.Names.abi, functionName: 'registerGenerals', label: 'general names' }]);
+await batch(me, [
+  ...COLORS.map((c, i) => ({ address: registry, abi: regAbi, functionName: 'setSubregistry', args: [BigInt(keccak256(toBytes(c.toLowerCase()))), genRegs[i]], label: `${c.toLowerCase()}.${label}.eth -> registry` })),
+  { address: armies, abi: A.Armies.abi, functionName: 'setRegistries', args: [genRegs], label: 'armies.setRegistries' },
+]);
 const reg = [];
 for (let c = 0; c < flat.ids.length; c += 20) reg.push({ address: names, abi: A.Names.abi, functionName: 'registerCountries', args: [c, Math.min(c + 20, flat.ids.length)], label: `country names ${c}` });
 await batch(me, reg);
 try { await batch(me, [{ address: registry, abi: regAbi, functionName: 'setParent', args: [ETH_REGISTRY, label], label: 'setParent' }, ...COLORS.map((c, i) => ({ address: genRegs[i], abi: regAbi, functionName: 'setParent', args: [registry, c.toLowerCase()], label: `${c.toLowerCase()} setParent` }))]); } catch (e) { console.log('   setParent skipped', e.shortMessage || e.message); }
 
-const out = { version: 2, game, bank, hook, ens: names, resolver, armies, userRegistry: registry, generalRegistries: genRegs, poolManager: POOL_MANAGER, ensName: `${label}.eth`, food: tokens[0], oil: tokens[1], steel: tokens[2], gold: tokens[3], vaults, agents: vaults, generals: ais, broadcasters: bcs.map((b) => b.account.address), admin: ME, block: Number(startBlock) };
+const out = { version: 2, title: process.env.GAME_TITLE || label, game, bank, hook, ens: names, resolver, armies, userRegistry: registry, generalRegistries: genRegs, poolManager: POOL_MANAGER, ensName: `${label}.eth`, food: tokens[0], oil: tokens[1], steel: tokens[2], gold: tokens[3], vaults, agents: vaults, generals: ais, broadcasters: bcs.map((b) => b.account.address), admin: ME, block: Number(startBlock) };
 fs.writeFileSync(deploymentsPath, JSON.stringify(out, null, 2));
 console.log('done', out);

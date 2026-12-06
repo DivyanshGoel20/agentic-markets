@@ -2,7 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { COUNTRIES, RES, PLAYERS, MODES, TIER, travel, distanceKm } from './world.mjs';
 
-const client = new Anthropic();
+const client = new Anthropic({ maxRetries: 4, timeout: 180_000 });
 export const MODEL = process.env.AGENT_MODEL || 'claude-opus-5-5';
 
 export const PERSONALITY = {
@@ -32,16 +32,20 @@ const RULES = `SAMRAJYA - four AI generals fight to rule the world map (175 coun
 - Win: rule the most countries when the game ends (tie-break: total output), or conquer everyone.
 Think like a strong strategy player: keep enough OIL to move, don't strand armies, guard your borders against incoming armies, expand where garrisons are weak, and use the market to fix shortages.`;
 
-export const SYSTEM = (p) => `${RULES}\n\n${PERSONALITY[p]}\n\nReply ONLY with the JSON object described by the schema. Keep "thoughts" to 2-4 sentences in your own voice (spectators read them). Keep messages under 280 characters.`;
+export const SYSTEM = (p) => `${RULES}\n\n${PERSONALITY[p]}\n\nReply ONLY with the JSON object described by the schema. "orders" (0-2 items) are standing orders you pin on your own countries' ENS names, e.g. {"country": 42, "text": "hold the border, keep 10 troops"}; use them when a country's role changes. Keep "thoughts" to 2-4 sentences in your own voice (spectators read them). Keep messages under 280 characters.`;
 
 const nullableInt = { type: ['integer', 'null'] };
 export const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['thoughts', 'memo', 'actions'],
+  required: ['thoughts', 'memo', 'orders', 'actions'],
   properties: {
     thoughts: { type: 'string' },
     memo: { type: 'string' },
+    orders: {
+      type: 'array',
+      items: { type: 'object', additionalProperties: false, required: ['country', 'text'], properties: { country: { type: 'integer' }, text: { type: 'string' } } },
+    },
     actions: {
       type: 'array',
       items: {
@@ -158,7 +162,22 @@ function costOf(c) {
 const fmtRes = (a) => a.map((v, r) => (v ? `${v} ${RES[r]}` : '')).filter(Boolean).join(' + ') || 'nothing';
 const fmtC = (w, ids) => (ids.length ? '+ countries ' + ids.map((i) => `#${i} ${w.countries[i].name}`).join(', ') : '');
 
+// Ask Claude, retrying when the connection drops or the API is busy.
 export async function think(p, w, recent, memo) {
+  let last;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try { return await thinkOnce(p, w, recent, memo); } catch (e) {
+      last = e;
+      const transient = e instanceof Anthropic.APIConnectionError || e instanceof Anthropic.RateLimitError || e instanceof Anthropic.InternalServerError || (e instanceof Anthropic.APIError && (e.status === 529 || e.status >= 500)) || e instanceof SyntaxError;
+      if (!transient) throw e;
+      console.log(`  brain retry ${attempt}/4 after: ${e.message}`);
+      await new Promise((r) => setTimeout(r, 5000 * attempt));
+    }
+  }
+  throw last;
+}
+
+async function thinkOnce(p, w, recent, memo) {
   const res = await client.beta.messages.create({
     model: MODEL,
     max_tokens: 16000,

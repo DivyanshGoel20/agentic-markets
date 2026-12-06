@@ -10,8 +10,11 @@ import { client, loadAll, readWorld, syncEvents, generalName, RES, TIER, MODE, R
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
-const { topo, countries, dep, abi } = await loadAll();
+const { topo, countries, games, gameId, dep, abi } = await loadAll();
 $('#ens-root').textContent = dep.ensName;
+document.title = `${dep.title || 'The War'} · Samrajya`;
+$('#game-pick').innerHTML = games.map((g) => `<option value="${g.id}" ${g.id === gameId ? 'selected' : ''}>${esc(g.title)} · ${esc(g.ensName)}</option>`).join('');
+$('#game-pick').onchange = (e) => { location.search = `?game=${e.target.value}`; };
 const N = countries.length;
 
 // one map feature per country (territories merged into the country that governs them)
@@ -244,7 +247,7 @@ function renderTop() {
   $('#pips').innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i + 1 < state.round ? 'done' : i + 1 === state.round ? 'now' : ''}"></i>`).join('');
   const alive = (p) => state.countries.some((c) => c.owner === p) || state.armies.some((a) => a.owner === p);
   const seals = (state.order.length ? state.order : [1, 2, 3, 4]).map((p) => `<div class="seal ${state.current === p && !state.finished ? 'now' : ''} ${state.started && !alive(p) ? 'dead' : ''}" style="--c:${COLOR_HI[p]}" title="${PLAYERS[p]}">${crest(p, 34)}</div>`).join('');
-  const now = !state.started ? 'The generals are taking their seats' : state.finished ? `<b style="color:${COLOR_HI[state.winner]}">${PLAYERS[state.winner]}</b> rules the world` : `<b style="color:${COLOR_HI[state.current]}">${PLAYERS[state.current]}</b> is planning<span class="dots"></span>`;
+  const now = !state.started ? 'The generals are taking their seats' : state.finished ? `<b style="color:${COLOR_HI[state.winner]}">${PLAYERS[state.winner]}</b> rules the world` : state.paused ? `<span class="paused-pill">❚❚ Paused</span> <b style="color:${COLOR_HI[state.current]}">${PLAYERS[state.current]}</b> moves next` : `<b style="color:${COLOR_HI[state.current]}">${PLAYERS[state.current]}</b> is planning<span class="dots"></span>`;
   $('#order').innerHTML = seals + `<span class="now-txt">${now}</span>`;
   const wars = state.armies.filter((a) => a.targetOwner > 0 && a.targetOwner !== a.owner);
   $('#wars').innerHTML = wars.map((a) => `<span class="war" data-c="${a.to}">${crest(a.owner, 18)} ${PLAYERS[a.owner]} ⚔ ${PLAYERS[a.targetOwner]} · ${esc(countries[a.to].name)} <small>strikes round ${a.arriveRound}</small></span>`).join('');

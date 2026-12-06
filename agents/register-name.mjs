@@ -1,0 +1,20 @@
+// Registers <label>.eth on ENSv2 Sepolia to the deployer (commit, wait, register).  Usage: node register-name.mjs samrajya2
+import { keccak256, encodeAbiParameters, parseAbi } from 'viem';
+import { wallet, publicClient, send } from './lib/chain.mjs';
+const label = process.argv[2];
+const R = '0xf633e7fc17e2bbe0d0965d18ec1821dcb754a3d3', USDC = '0x240b0316df57887dbbe58b586508b19e633a14aa';
+const Z = '0x0000000000000000000000000000000000000000', Z32 = `0x${'0'.repeat(64)}`;
+const abi = parseAbi(['function isAvailable(string) view returns (bool)', 'function makeCommitment(string,address,bytes32,address,address,uint64,bytes32) pure returns (bytes32)', 'function commit(bytes32)', 'function register(string,address,bytes32,address,address,uint64,address,bytes32) returns (uint256)', 'function getRegisterPrice(string,uint64,address) view returns (uint256,uint256)']);
+const erc = parseAbi(['function mint(address,uint256)', 'function approve(address,uint256) returns (bool)']);
+const me = wallet(process.env.SEPOLIA_PRIVATE_KEY);
+const ME = me.account.address;
+const dur = 31536000n;
+if (!(await publicClient.readContract({ address: R, abi, functionName: 'isAvailable', args: [label] }))) throw new Error(`${label}.eth is taken`);
+const secret = keccak256(encodeAbiParameters([{ type: 'string' }, { type: 'address' }], [label, ME]));
+const c = await publicClient.readContract({ address: R, abi, functionName: 'makeCommitment', args: [label, ME, secret, Z, Z, dur, Z32] });
+await send(me, { address: R, abi, functionName: 'commit', args: [c] }, 'commit');
+await new Promise((r) => setTimeout(r, 75_000));
+const [base, prem] = await publicClient.readContract({ address: R, abi, functionName: 'getRegisterPrice', args: [label, dur, USDC] });
+await send(me, { address: USDC, abi: erc, functionName: 'mint', args: [ME, base + prem] }, 'mint usdc');
+await send(me, { address: USDC, abi: erc, functionName: 'approve', args: [R, base + prem] }, 'approve');
+await send(me, { address: R, abi, functionName: 'register', args: [label, ME, secret, Z, Z, dur, USDC, Z32] }, `register ${label}.eth`);

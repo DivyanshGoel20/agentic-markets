@@ -292,6 +292,17 @@ contract SamrajyaTest is Test {
         assertEq(game.country(enemy).owner, q);
     }
 
+    function test_pause() public {
+        game.setPaused(true);
+        assertTrue(game.paused());
+        vm.prank(_agent());
+        vm.expectRevert(GameBase.Paused.selector);
+        game.endTurn();
+        game.setPaused(false);
+        vm.prank(_agent());
+        game.endTurn();
+    }
+
     function _one(uint16 x) internal pure returns (uint16[] memory a) {
         a = new uint16[](1);
         a[0] = x;

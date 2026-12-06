@@ -96,6 +96,7 @@ abstract contract GameBase {    // ---------------------------------------------
     mapping(bytes4 => address) internal _facetOf; // router dispatch table
     mapping(uint8 => uint32) internal s_lastAttack; // round of a player's last attack (one per turn)
     uint256[] internal _closing; // land deals waiting out their cooling-off round
+    bool internal s_paused; // admin pause: no turns are played while set
 
     // ---------------------------------------------------------------- events
     event GameStarted(uint8[4] order, uint32 maxRounds);
@@ -115,6 +116,7 @@ abstract contract GameBase {    // ---------------------------------------------
     event GameOver(uint8 indexed winner, uint32 round);
     event WarDeclared(uint256 indexed armyId, uint8 indexed attacker, uint8 indexed defender, uint16 country, uint32 strikeRound);
     event DealClosing(uint256 indexed id, uint32 closeRound);
+    event PauseChanged(bool paused);
 
     // ---------------------------------------------------------------- errors
     error NotAdmin();
@@ -126,6 +128,7 @@ abstract contract GameBase {    // ---------------------------------------------
     error Unreachable();
     error GameNotLive();
     error OneAttackPerTurn();
+    error Paused();
 
 
     modifier onlyAdmin() {
@@ -135,6 +138,7 @@ abstract contract GameBase {    // ---------------------------------------------
 
     modifier onTurn() {
         if (!s_started || s_finished) revert GameNotLive();
+        if (s_paused) revert Paused();
         if (s_playerOf[msg.sender] != _current()) revert NotYourTurn();
         _;
     }

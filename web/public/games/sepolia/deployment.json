@@ -1,0 +1,64 @@
+{
+  "version": 2,
+  "game": "0xcda23d27f01996afec2d841beb759b92f779d107",
+  "bank": "0x3ebe71574fa39bb90fce475f6ce05777e89d5ade",
+  "hook": "0xAf52925188cb03Df129D4D5759e1E22e9038C880",
+  "ens": "0xb55a4b5de331e17d199e890ce1b846fe86e2da7b",
+  "resolver": "0x32302744a01bbf11f241b3b57efae3ea7db63ab7",
+  "armies": "0x743eac2b8a60790d396b75cc29372ed7a246761a",
+  "userRegistry": "0x4AF8036279990f18f9C6cC66E1BB877a6E6A1e49",
+  "generalRegistries": [
+    "0x2f80dd4D65B3cFFDe1dAD5946BCdaDE69052B21a",
+    "0x73AB0255edbAF08A7679283f65e1734500a538a6",
+    "0xB4BCBCF6e68061f17276F8A2272229e80aa1b844",
+    "0xa0D87DFFaA93a7ae4DF90Dd861c2ac582841a562"
+  ],
+  "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+  "ensName": "samrajya.eth",
+  "food": "0xa3b1fecb9a7088cb796856ba9908de8a79cd6315",
+  "oil": "0x06417d2cc7f6aab6505964ce7ef96b2e856760b2",
+  "steel": "0x0bb7105093d35f2edc6e0d1987f19ad3f4bb7c22",
+  "gold": "0xdcbef12a611edbb039993d49f996dc4ca27c5d0d",
+  "vaults": [
+    "0x1Ca8816a1f4c7Be63b0C0e02DbaAc6F590D8A04d",
+    "0x273B8bF981976DB36EA95F5c547024031b5513Cc",
+    "0x6495A36e07F58FE89CF9523f8800e724081Ecec7",
+    "0x63F219Ba9037CEb06b2fAc6d984046e36dbf9e1B"
+  ],
+  "agents": [
+    "0x1Ca8816a1f4c7Be63b0C0e02DbaAc6F590D8A04d",
+    "0x273B8bF981976DB36EA95F5c547024031b5513Cc",
+    "0x6495A36e07F58FE89CF9523f8800e724081Ecec7",
+    "0x63F219Ba9037CEb06b2fAc6d984046e36dbf9e1B"
+  ],
+  "generals": [
+    "0x390a212CBB1d4346438B27aFedADcdecA3E48263",
+    "0x3F3cAe621591fe59E4bFfBA2F4Aa6BcADa5db256",
+    "0x074D46D936145c33d7f566837463384463d9674f",
+    "0x1C088CE79f913E8c8B81997F604B4080abFF8DD8"
+  ],
+  "broadcasters": [
+    "0x645Cc31393a7eff89E93b3002C23e9b214765EA6",
+    "0x618A129122085A0EC01ba27d126828b48e031b35",
+    "0x661ef75Cbd56287C053d7047b83Ba8C9666220B8",
+    "0x2faFd2Fc2160A8a064494EcCf43147245aE256a7"
+  ],
+  "admin": "0x14faeE0C475d51C738eCB0382b4b3e902032b1f9",
+  "block": 12276139,
+  "charter": {
+    "general": 4,
+    "attempts": [
+      {
+        "label": "AI tries to move 25 GOLD out of its vault",
+        "tx": "0x15d119ad6bc08e856eb015b3d0936ab64c8b1f83464cd6660348788dec4a1d05",
+        "rejected": true
+      },
+      {
+        "label": "AI tries to rewrite its own whitelist",
+        "tx": "0xe160553ba3ed702111afe30e6b528cea220bbf751efde29b7c9c1819404f306e",
+        "rejected": true
+      }
+    ]
+  },
+  "title": "War I"
+}

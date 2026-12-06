@@ -25,7 +25,7 @@ const toUnits = (x) => Number((x * 100n) / U) / 100;
 
 export async function readWorld(d = dep()) {
   const g = { address: d.game, abi: GAME.abi };
-  const [board, current, round, finished, winner, maxRounds, started, pending, tradeCount] = await Promise.all([
+  const [board, current, round, finished, winner, maxRounds, started, pending, tradeCount, paused] = await Promise.all([
     publicClient.readContract({ ...g, functionName: 'board' }),
     publicClient.readContract({ ...g, functionName: 'current' }),
     publicClient.readContract({ ...g, functionName: 'round' }),
@@ -35,6 +35,7 @@ export async function readWorld(d = dep()) {
     publicClient.readContract({ ...g, functionName: 'started' }),
     publicClient.readContract({ ...g, functionName: 'pendingArmies' }),
     publicClient.readContract({ ...g, functionName: 'tradeCount' }),
+    publicClient.readContract({ ...g, functionName: 'paused' }).catch(() => false),
   ]);
   const tokens = [d.food, d.oil, d.steel, d.gold];
   const balances = { 1: [], 2: [], 3: [], 4: [] };
@@ -59,7 +60,7 @@ export async function readWorld(d = dep()) {
     trades.push({ id: i, from: t.from, to: t.to, round: t.round, status: t.status, give: t.give.map(toUnits1), want: t.want.map(toUnits1), giveCountries: t.giveCountries.map(Number), wantCountries: t.wantCountries.map(Number) });
   }
   return {
-    started, finished, winner: Number(winner), round: Number(round), maxRounds: Number(maxRounds), current: Number(current),
+    started, finished, paused, winner: Number(winner), round: Number(round), maxRounds: Number(maxRounds), current: Number(current),
     countries: board.map((c, i) => ({ i, id: COUNTRIES[i].id, name: COUNTRIES[i].name, tier: c.tier, res: c.res, level: c.level, owner: c.owner, troops: Number(c.troops), coastal: c.coastal })),
     armies: armies.map((a, k) => ({ id: Number(ids[k]), owner: a.owner, mode: a.mode, from: a.from, to: a.to, troops: Number(a.troops), arriveRound: Number(a.arriveRound) })),
     balances, pools, trades,

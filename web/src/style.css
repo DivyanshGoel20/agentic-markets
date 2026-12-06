@@ -235,3 +235,20 @@ body.home { background: var(--walnut); }
 #topbar .tools .btn { padding: 0 11px; height: 34px; font-size: 11.5px; letter-spacing: .07em; }
 @media (min-width: 1750px) { #topbar .logo span { display: inline; } #pips i { width: 7px; height: 14px; } }
 @media (max-width: 1350px) { #pips { display: none; } }
+
+.game-pick { height: 34px; border-radius: 7px; border: 0; padding: 0 10px; font: 600 13px var(--display); letter-spacing: .05em; color: var(--brass-hi); background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px rgba(214,174,94,.55); cursor: pointer; }
+.game-pick option { color: #26190d; background: #f1e5c8; }
+.paused-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 700 12px var(--display); letter-spacing: .1em; color: #2a1a0c; background: var(--brass); margin-right: 4px; }
+.wars { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+.warcard { border-radius: 14px; overflow: hidden; text-decoration: none; display: block; transition: transform .25s; }
+.warcard:hover { transform: translateY(-3px); }
+.warcard svg { display: block; width: 100%; height: 190px; background: #1d3b3a; }
+.warcard .body { padding: 14px 18px 16px; }
+.warcard h3 { margin: 0; font: 700 24px var(--display); }
+.warcard .ens { font-size: 14px; color: var(--ink-3); }
+.warcard .st { margin-top: 8px; font-size: 16px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.warcard .badge { padding: 2px 10px; border-radius: 999px; font: 700 12px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.badge.live { background: #b0352c; color: #fff4dc; } .badge.paused { background: #d6ae5e; color: #2a1a0c; } .badge.ended { background: #2a1a0c; color: #f3d897; }
+.warcard .tally { display: flex; gap: 12px; margin-top: 10px; font-size: 14px; color: var(--ink-2); }
+.warcard .tally span { display: inline-flex; align-items: center; gap: 4px; }
+.warcard .tally i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }

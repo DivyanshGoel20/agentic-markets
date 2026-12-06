@@ -19,7 +19,8 @@ library GameDeployer {
     }
 
     function setupSelectors() internal pure returns (bytes4[] memory s) {
-        s = new bytes4[](5);
+        s = new bytes4[](6);
+        s[5] = SetupFacet.setPaused.selector;
         s[0] = SetupFacet.setWiring.selector;
         s[1] = SetupFacet.addCountries.selector;
         s[2] = SetupFacet.setPlayers.selector;
@@ -44,7 +45,8 @@ library GameDeployer {
     }
 
     function viewSelectors() internal pure returns (bytes4[] memory s) {
-        s = new bytes4[](30);
+        s = new bytes4[](31);
+        s[30] = ViewFacet.paused.selector;
         s[0] = ViewFacet.admin.selector;
         s[1] = ViewFacet.tokens.selector;
         s[2] = ViewFacet.bank.selector;

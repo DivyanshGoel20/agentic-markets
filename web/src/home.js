@@ -2,10 +2,10 @@ import { geoNaturalEarth1, geoPath, geoGraticule10 } from 'd3-geo';
 import { merge } from 'topojson-client';
 import { resSvg, unitShape } from './icons.js';
 import { PLAYERS, EPITHET, BLURB, COLOR, COLOR_DEEP, crest } from './crests.js';
-import { loadAll, readWorld, esc } from './data.js';
+import { loadAll, loadDeployment, readWorld, esc } from './data.js';
 
 const $ = (s) => document.querySelector(s);
-const { topo, countries, dep, abi } = await loadAll();
+const { topo, countries, games, dep, abi } = await loadAll();
 const ens = dep.ensName;
 const geomByName = new Map(topo.objects.countries.geometries.map((g) => [g.properties.name, g]));
 const feats = countries.map((c) => { const gs = (c.geoParts || []).map((n) => geomByName.get(n)).filter(Boolean); return { c, geometry: gs.length ? merge(topo, gs) : null }; });
@@ -73,6 +73,32 @@ $('#foot').innerHTML = `<span>Samrajya · built for ETHGlobal Agentic Markets ·
   <span><a href="https://sepolia.etherscan.io/address/${dep.game}" target="_blank" rel="noopener">Game contract</a> · <a href="https://sepolia.app.ens.domains/${esc(ens)}" target="_blank" rel="noopener">${esc(ens)}</a> · <a href="https://github.com/DivyanshGoel20/agentic-markets" target="_blank" rel="noopener">Source</a></span>`;
 
 // ------------------------------------------------------------------ live status
+// ------------------------------------------------------------------ the wars (one card per game)
+const NEU2 = ['#e8dcb0', '#ddd5c2', '#d8dccb', '#eedba5'];
+function miniMap(world) {
+  const W = 640, H = 300;
+  const proj = geoNaturalEarth1().fitExtent([[6, 6], [W - 6, H - 6]], { type: 'MultiPoint', coordinates: [[-168, 76], [178, 76], [-168, -50], [178, -50]] });
+  const path = geoPath(proj);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${feats.filter((f) => f.geometry).map((f) => { const o = world?.countries[f.c.i]; return `<path d="${path(f.geometry)}" fill="${o?.owner ? COLOR[o.owner] : NEU2['FOSG'.indexOf(f.c.res)]}" stroke="#4a3520" stroke-width=".35"/>`; }).join('')}</svg>`;
+}
+async function renderWars() {
+  const cards = await Promise.all(games.map(async (g) => {
+    try {
+      const d = await loadDeployment(g.id);
+      const w = await readWorld(d, abi);
+      const counts = [1, 2, 3, 4].map((p) => w.countries.filter((c) => c.owner === p).length);
+      const lead = counts.indexOf(Math.max(...counts)) + 1;
+      const badge = w.finished ? '<span class="badge ended">Ended</span>' : w.paused || !w.started ? '<span class="badge paused">Paused</span>' : '<span class="badge live">Live</span>';
+      const st = w.finished ? `${PLAYERS[w.winner]} won after ${w.round} rounds` : !w.started ? 'Not started yet' : `Round ${w.round}${w.maxRounds ? ` of ${w.maxRounds}` : ''} · ${PLAYERS[lead]} leads`;
+      return `<a class="warcard parchment" href="/war.html?game=${g.id}">${miniMap(w)}<div class="body"><h3>${esc(g.title)}</h3><div class="ens">${esc(g.ensName)}</div><div class="st">${badge}${st}</div>
+        <div class="tally">${counts.map((n, i) => `<span><i style="background:${COLOR[i + 1]}"></i>${n}</span>`).join('')}</div></div></a>`;
+    } catch { return ''; }
+  }));
+  $('#warlist').innerHTML = cards.join('');
+}
+renderWars();
+setInterval(renderWars, 30000);
+
 async function refresh() {
   try {
     const w = await readWorld(dep, abi);
@@ -81,7 +107,8 @@ async function refresh() {
     const lead = [1, 2, 3, 4].map((p) => [p, w.countries.filter((c) => c.owner === p).length]).sort((a, b) => b[1] - a[1])[0];
     $('#status').innerHTML = !w.started ? '<span class="live"></span><span>The generals are taking their seats. The war begins soon.</span>'
       : w.finished ? `<span>${crest(w.winner, 22)}</span><span><b>${PLAYERS[w.winner]}</b> won after ${w.round} rounds. <a href="/war.html">See the final map</a></span>`
-      : `<span class="live"></span><span>Live now · round <b>${w.round}</b>${w.maxRounds ? ` of ${w.maxRounds}` : ''} · ${PLAYERS[w.current]} is planning · ${PLAYERS[lead[0]]} leads with ${lead[1]} lands</span>`;
+      : w.paused ? `<span>❚❚</span><span>${esc(dep.title || 'The war')} is paused at round <b>${w.round}</b> · ${PLAYERS[lead[0]]} leads with ${lead[1]} countries</span>`
+      : `<span class="live"></span><span>Live now · round <b>${w.round}</b>${w.maxRounds ? ` of ${w.maxRounds}` : ''} · ${PLAYERS[w.current]} is planning · ${PLAYERS[lead[0]]} leads with ${lead[1]} countries</span>`;
   } catch (e) { console.warn(e); }
 }
 refresh();

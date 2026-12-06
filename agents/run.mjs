@@ -225,6 +225,13 @@ async function playTurn(p, w) {
     const data = encodeFunctionData({ abi: ENS.abi, functionName: 'setRecord', args: [LABEL[p], 'strategy', String(decision.memo).slice(0, 900)] });
     memoQueue = memoQueue.then(() => vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.ens, data, ORDERS_OP, 6_000_000n)).catch((e) => console.log('  memo failed', e.shortMessage || e.message));
   }
+  // standing orders pinned on the general's own countries' ENS names
+  for (const o of (decision.orders || []).slice(0, 2)) {
+    const c = w.countries[o.country];
+    if (!c || c.owner !== p || !o.text) continue;
+    const data = encodeFunctionData({ abi: ENS.abi, functionName: 'setRecord', args: [COUNTRIES[o.country].id, 'orders', String(o.text).slice(0, 280)] });
+    memoQueue = memoQueue.then(async () => { const r = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.ens, data, ORDERS_OP, 6_000_000n); if (r.ok) console.log(`  orders on ${COUNTRIES[o.country].id}.samrajya.eth: "${o.text}"`); }).catch((e) => console.log('  orders failed', e.shortMessage || e.message));
+  }
 }
 
 // Settle any ENS names still owed to a conqueror (e.g. after a restart).
@@ -239,13 +246,13 @@ async function sweepNames() {
 }
 
 async function main() {
-  console.log(`Samrajya generals online. Game ${d.game}, model ${MODEL}`);
+  console.log(`Samrajya generals online. Game ${d.game} (${d.ensName}), model ${MODEL}`);
   sweepNames().catch(() => {});
   let last = '';
   for (;;) {
     let w;
     try { await log.sync(); w = await readWorld(d); } catch (e) { console.log('read error', e.shortMessage || e.message); await sleep(5000); continue; }
-    if (!w.started) { await sleep(8000); continue; }
+    if (!w.started || w.paused) { await sleep(8000); continue; }
     if (w.finished) {
       feed.winner = w.winner; saveFeed();
       console.log(`GAME OVER. ${PLAYERS[w.winner]} wins in round ${w.round}.`);

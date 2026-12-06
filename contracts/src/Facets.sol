@@ -71,6 +71,12 @@ contract SetupFacet is GameBase {
         _beginTurn();
     }
 
+    /// @notice Pause or resume the war. While paused no general can play a turn.
+    function setPaused(bool on) external onlyAdmin {
+        s_paused = on;
+        emit PauseChanged(on);
+    }
+
     /// @notice Admin can skip a stuck agent.
     function forceEndTurn() external onlyAdmin {
         if (!s_started || s_finished) revert GameNotLive();
@@ -241,6 +247,7 @@ contract ViewFacet is GameBase {
     function armyCount() external view returns (uint256) { return s_armies.length; }
     function trade(uint256 id) external view returns (Trade memory) { return _trades[id]; }
     function tradeCount() external view returns (uint256) { return _trades.length; }
+    function paused() external view returns (bool) { return s_paused; }
     function attackedThisRound(uint8 p) external view returns (bool) { return s_lastAttack[p] == s_round; }
     function distanceKm(uint16 a, uint16 b) external view returns (uint256) { return _distanceKm(a, b); }
 
