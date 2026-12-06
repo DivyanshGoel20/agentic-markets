@@ -47,5 +47,20 @@
   "admin": "0x14faeE0C475d51C738eCB0382b4b3e902032b1f9",
   "block": 12280988,
   "ensRoot": "samrajya.eth",
-  "rootRegistry": "0x1B53b54876DC36aa128A97Bd6fB7b11A3a5cceFA"
+  "rootRegistry": "0x1B53b54876DC36aa128A97Bd6fB7b11A3a5cceFA",
+  "marketResolver": "0x9dce4aaed76864ce2d873c7f115b1dc58c9151b9",
+  "pools": [
+    {
+      "name": "food-market.war2.samrajya.eth",
+      "poolId": "0xa17ee8ec0349bd520333f5059eee90f843b0490bde57ef578b2d9682095ecefb"
+    },
+    {
+      "name": "oil-market.war2.samrajya.eth",
+      "poolId": "0xf4c5dfd2ee67b2cca305ae519c761499494c1f6893f47dd1d57d22c2e69dcb7c"
+    },
+    {
+      "name": "steel-market.war2.samrajya.eth",
+      "poolId": "0xff7aaf27fb8c0838a0adfde3e5ad6db0ba07ec3d6563ca3b96a288cc19d81828"
+    }
+  ]
 }

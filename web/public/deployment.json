@@ -62,5 +62,20 @@
   },
   "title": "War I",
   "ensRoot": "samrajya.eth",
-  "rootRegistry": "0x1B53b54876DC36aa128A97Bd6fB7b11A3a5cceFA"
+  "rootRegistry": "0x1B53b54876DC36aa128A97Bd6fB7b11A3a5cceFA",
+  "marketResolver": "0x1820aefd16c5954666cea78f0e452f4892e656cf",
+  "pools": [
+    {
+      "name": "food-market.war1.samrajya.eth",
+      "poolId": "0x35dbdd37bbb7bb64c59e99b6874e848fcb5cfdade7bcf898f8b09c082c60aeba"
+    },
+    {
+      "name": "oil-market.war1.samrajya.eth",
+      "poolId": "0x1f78807af0fc21a21e7f7e8ab206a592f5b1250c4d420343617b90570b58b0e1"
+    },
+    {
+      "name": "steel-market.war1.samrajya.eth",
+      "poolId": "0x1af0281716c590d7aa5291e2fbe1bc981b9cd7d04560f0f6612ec0730dfcea4c"
+    }
+  ]
 }

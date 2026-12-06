@@ -63,10 +63,9 @@ svg.html(`
 <rect width="100%" height="100%" fill="url(#swell)"/>
 <g id="world">
   <path id="grat" fill="none" stroke="#9cc3b8" stroke-width=".5" opacity=".16" vector-effect="non-scaling-stroke"/>
-  <g id="coastglow" filter="url(#coast)"></g>
+  <g id="coastglow"></g>
   <g id="ext"></g>
   <g id="land"></g>
-  <g id="grainl" style="pointer-events:none"></g>
   <g id="borders" style="pointer-events:none"></g>
   <use id="roseUse" href="#rose"/>
 </g>
@@ -76,8 +75,7 @@ svg.html(`
 <g id="pieces"></g>
 <g id="armies"></g>
 <g id="fx"></g>
-<rect width="100%" height="100%" fill="url(#vig)" pointer-events="none"/>
-<rect width="100%" height="100%" filter="url(#wash)" opacity=".16" pointer-events="none" style="mix-blend-mode:multiply"/>`);
+<rect width="100%" height="100%" fill="url(#vig)" pointer-events="none"/>`);
 
 const gWorld = svg.select('#world'), gLand = svg.select('#land'), gExt = svg.select('#ext');
 
@@ -91,9 +89,9 @@ function layout() {
     .attr('stroke', '#5a4126').attr('stroke-width', 0.6).attr('vector-effect', 'non-scaling-stroke').attr('stroke-linejoin', 'round')
     .on('mousemove', (e, f) => tip(e, countryTip(f.c.i))).on('mouseleave', untip).on('click', (e, f) => openCard(f.c.i));
   const landD = withShape.map((f) => path(f.geometry)).join(' ');
-  svg.select('#coastglow').html(`<path d="${landD}" fill="#000"/>`);
-  svg.select('#grainl').html(`<clipPath id="lc"><path d="${landD}"/></clipPath><rect x="-3000" y="-3000" width="${W + 6000}" height="${H + 6000}" filter="url(#grain)" clip-path="url(#lc)" opacity=".45" style="mix-blend-mode:multiply"/>`);
-  gExt.html([6, 5, 4, 3, 2, 1].map((k) => `<path class="ext" data-k="${k}" d="${landD}" fill="${k === 1 ? '#8a6a3f' : '#5e4528'}" stroke="#2a1a0c" stroke-width=".4" vector-effect="non-scaling-stroke"/>`).join(''));
+  // coastline halo: a wide pale stroke under the land (cheap, no filter)
+  svg.select('#coastglow').html(`<path d="${landD}" fill="none" stroke="#cfe4d6" stroke-opacity=".28" stroke-width="5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`);
+  gExt.html([3, 2, 1].map((k) => `<path class="ext" data-k="${k}" d="${landD}" fill="${k === 1 ? '#8a6a3f' : '#5e4528'}"/>`).join(''));
   svg.select('#roseUse').attr('transform', `translate(${proj([-150, -38])}) scale(${Math.min(W, H) / 900})`);
   feats.forEach((f) => { f.px = proj(f.c.label); f.area = f.geometry ? path.area(f.geometry) : 0; });
   apply();
@@ -107,14 +105,16 @@ function toScreen([x, y]) {
 function apply() {
   const q = 1 - (1 - SQ) * tilt;
   gWorld.attr('transform', `matrix(${zt.k},0,0,${zt.k * q},${zt.x},${cy() + (zt.y - cy()) * q - LIFT * tilt})`);
-  gExt.attr('opacity', tilt).selectAll('path.ext').attr('transform', function () { return `translate(0,${(+this.dataset.k * LIFT * tilt) / 6 / (zt.k * q)})`; });
+  gExt.style('display', tilt > 0.01 ? null : 'none').attr('opacity', tilt);
+  if (tilt > 0.01) gExt.selectAll('path.ext').attr('transform', function () { return `translate(0,${(+this.dataset.k * LIFT * tilt) / 3 / (zt.k * q)})`; });
   overlays();
 }
+let zoomRaf = 0;
 const zoomer = d3zoom().scaleExtent([1, 14]).on('zoom', (e) => {
   zt = e.transform;
-  const want = forcedTilt || zt.k > 2.4 ? 1 : 0;
+  const want = zt.k > 2.4 ? 1 : 0;
   if (want !== tiltTarget) animateTilt(want);
-  apply();
+  if (!zoomRaf) zoomRaf = requestAnimationFrame(() => { zoomRaf = 0; apply(); });
 });
 svg.call(zoomer).on('dblclick.zoom', null);
 let tiltRaf;
@@ -150,6 +150,15 @@ function roundPos() {
   return state.round + Math.max(0, idx) / 4;
 }
 
+let dataVersion = 0;
+// cheap per-frame update: only positions change while panning/zooming
+function moveOverlays() {
+  svg.select('#labels').selectAll('text').attr('transform', (f) => { const [x, y] = toScreen(f.px); return `translate(${x},${y + 26})`; });
+  svg.select('#dots').selectAll('circle').attr('cx', (f) => toScreen(f.px)[0]).attr('cy', (f) => toScreen(f.px)[1]);
+  svg.select('#pieces').selectAll('g.piece').attr('transform', (c) => { const [x, y] = toScreen(feats[c.i].px); return `translate(${x},${y})`; });
+  moveArmies();
+}
+
 function chipStack(c, k) {
   const owned = c.owner > 0;
   const r = (owned ? 11 : 8) * Math.min(1.3, 0.85 + k * 0.12);
@@ -167,9 +176,14 @@ function chipStack(c, k) {
   return g;
 }
 
+let overlaySig = '';
 function overlays() {
   if (!feats[0]?.px) return;
   const k = zt.k;
+  const bucket = Math.round(k * 4) / 4;
+  const sig = `${bucket}|${state ? state.round + ':' + state.current + ':' + state.armies.length + ':' + dataVersion : ''}`;
+  if (sig === overlaySig) { moveOverlays(); return; }
+  overlaySig = sig;
   const lab = feats.filter((f) => f.area * k * k > 3200);
   svg.select('#labels').selectAll('text').data(lab, (f) => f.c.i).join('text')
     .attr('class', (f) => `label${state?.countries[f.c.i].owner ? ' owned' : ''}`).attr('text-anchor', 'middle')
@@ -187,6 +201,10 @@ function overlays() {
   svg.select('#pieces').selectAll('g.piece').data(show, (c) => c.i).join((en) => en.append('g').attr('class', 'piece')
     .on('click', (e, c) => openCard(c.i)).on('mousemove', (e, c) => tip(e, countryTip(c.i))).on('mouseleave', untip))
     .attr('transform', (c) => { const [x, y] = toScreen(feats[c.i].px); return `translate(${x},${y})`; }).html((c) => chipStack(c, k));
+  drawArmies();
+}
+
+function armyGeometry() {
   const rp = roundPos();
   const arm = state.armies.map((a) => {
     const total = Math.max(1, a.arriveRound - a.sentRound);
@@ -198,6 +216,22 @@ function overlays() {
     const war = a.targetOwner > 0 && a.targetOwner !== a.owner;
     return { ...a, d: `M${p0[0]},${p0[1]}Q${mx},${my} ${p1[0]},${p1[1]}`, at: pt(t), war, end: p1 };
   });
+  return arm;
+}
+
+// positions only (every frame while moving)
+function moveArmies() {
+  if (!state) return;
+  const arm = armyGeometry();
+  const byId = new Map(arm.map((a) => [a.id, a]));
+  svg.select('#routes').selectAll('g').each(function (a) { const g = byId.get(a.id); if (!g) return; this.querySelector('path')?.setAttribute('d', g.d); const r = this.querySelector('circle'); if (r) { r.setAttribute('cx', g.end[0]); r.setAttribute('cy', g.end[1]); } });
+  svg.select('#armies').selectAll('g.army').attr('transform', (a) => { const g = byId.get(a.id); return g ? `translate(${g.at[0]},${g.at[1]})` : null; });
+}
+
+// full rebuild (when the armies change)
+function drawArmies() {
+  if (!state) return;
+  const arm = armyGeometry();
   svg.select('#routes').selectAll('g').data(arm, (a) => a.id).join('g').html((a) => `
     <path d="${a.d}" fill="none" stroke="${a.war ? '#ff6b57' : COLOR_HI[a.owner]}" stroke-width="${a.war ? 3.2 : 2.4}" stroke-dasharray="${a.mode === 1 ? '2 7' : a.mode === 2 ? '10 6' : '6 5'}" stroke-linecap="round" marker-end="url(#arrow)" opacity=".95"/>
     ${a.war ? `<circle cx="${a.end[0]}" cy="${a.end[1]}" r="16" fill="none" stroke="#ff6b57" stroke-width="2" class="target-ring"/>` : ''}`);
@@ -341,7 +375,9 @@ function renderPools() {
     const ch = ((p.price - 1) * 100).toFixed(1);
     return `<div class="pool"><div class="top"><svg viewBox="0 0 32 32">${resIcon(r)}</svg><b>${RES[r]}</b><span class="px">${p.price.toFixed(3)} <small>gold each · ${ch >= 0 ? '+' : ''}${ch}%</small></span></div>
       <svg class="spark" viewBox="0 0 100 46" preserveAspectRatio="none"><line x1="0" x2="100" y1="${y(1)}" y2="${y(1)}" stroke="#a88a52" stroke-dasharray="2 3" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="#6b3d16" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
-      <div class="res"><span>${Math.round(p.res)} ${RES[r].toLowerCase()} in pool</span><span>${Math.round(p.gold)} gold</span></div></div>`;
+      <div class="res"><span>${Math.round(p.res)} ${RES[r].toLowerCase()} in pool</span><span>${Math.round(p.gold)} gold</span></div>
+      ${dep.pools?.[r] ? `<div class="poolname" title="Uniswap v4 Pool ID ${dep.pools[r].poolId}">${esc(dep.pools[r].name)}</div>
+      <div class="poollinks"><a href="https://sepolia.app.ens.domains/${dep.pools[r].name}" target="_blank" rel="noopener">ENS ↗</a><a href="https://sepolia.etherscan.io/address/${dep.hook}#events" target="_blank" rel="noopener" title="Every swap in these pools passes the game's gate hook">Swaps ↗</a><a href="https://sepolia.etherscan.io/address/${dep.poolManager}" target="_blank" rel="noopener" title="The Uniswap v4 PoolManager that holds the pool">PoolManager ↗</a></div>` : ''}</div>`;
   }).join('');
 }
 function rebuildPrices() {
@@ -384,8 +420,7 @@ $('#legend').innerHTML = `<div class="sheet parchment"><h3>How to read the board
 $('#lg-close').onclick = () => ($('#legend').hidden = true);
 $('#legend').onclick = (e) => { if (e.target.id === 'legend') $('#legend').hidden = true; };
 $('#t-legend').onclick = () => ($('#legend').hidden = false);
-$('#t-world').onclick = () => { forcedTilt = false; $('#t-tilt').classList.remove('on'); svg.transition().duration(1200).call(zoomer.transform, zoomIdentity); };
-$('#t-tilt').onclick = (e) => { forcedTilt = !forcedTilt; e.currentTarget.classList.toggle('on', forcedTilt); animateTilt(forcedTilt || zt.k > 2.4 ? 1 : 0); };
+
 $('#t-follow').onclick = (e) => { follow = !follow; e.currentTarget.classList.toggle('on', follow); };
 const drawer = (btn, el) => { const b = $(btn), d = $(el); b.onclick = () => { d.classList.toggle('closed'); b.classList.toggle('on', !d.classList.contains('closed')); }; };
 drawer('#t-chronicle', '#chronicle'); drawer('#t-exchange', '#exchange');
@@ -433,6 +468,7 @@ async function tick() {
     const sent = new Map(events.filter((e) => e.name === 'ArmySent').map((e) => [Number(e.a.id), e]));
     w.armies.forEach((a) => { const s = sent.get(a.id); a.sentRound = (s && txRound.get(s.tx)) || a.arriveRound - 1; a.targetOwner = w.countries[a.to].owner; });
     state = w;
+    dataVersion++;
     if (first || fresh.some((e) => e.name === 'Swapped')) rebuildPrices();
     if (first || fresh.some((e) => e.name === 'Thought')) loadMemos().then(renderRail);
     paint(); overlays(); renderTop(); renderRail(); renderPools(); renderFeed(); renderPause();
