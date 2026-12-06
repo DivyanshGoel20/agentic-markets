@@ -81,9 +81,10 @@ function recentEvents(w, p) {
   return out.slice(-30).join('\n');
 }
 
+// the general reads back its own plan by resolving its ENS name (e.g. red.war1.samrajya.eth, text "strategy")
 async function memoOf(p) {
   try {
-    return await publicClient.readContract({ address: d.resolver, abi: RESOLVER.abi, functionName: 'text', args: [BigInt(1000 + p), 'strategy'] });
+    return (await publicClient.getEnsText({ name: `${LABEL[p]}.${d.ensName}`, key: 'strategy', universalResolverAddress: '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe' })) || '';
   } catch { return ''; }
 }
 

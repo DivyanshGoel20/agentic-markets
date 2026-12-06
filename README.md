@@ -77,6 +77,42 @@ Code: `agents/lib/blox.mjs` (mint, guard/role batches, governed calls), `agents/
 | Battle | attackers > defenders captures, keeping the difference; otherwise attackers are lost and defenders lose as many |
 | End | after N rounds (most countries wins, tie-break output) or when one empire rules everyone |
 
+## Sponsor integrations: where to look
+
+### Uniswap v4
+| What | Code |
+|---|---|
+| Pools created and seeded with liquidity (`initialize` + `modifyLiquidity` in `unlock`) | [`Bank.sol` L57 `initPools`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/Bank.sol#L57), [L100 `unlockCallback`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/Bank.sol#L100) |
+| A general's swap: `PoolManager.unlock` → `swap` → `settle`/`take`, two hops via GOLD | [`Bank.sol` L90 `swap`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/Bank.sol#L90), [L133 `_hop`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/Bank.sol#L133), [L153 `_settle`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/Bank.sol#L153) |
+| Live price and reserves for the UI (`StateLibrary`) | [`Bank.sol` L73 `poolState`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/Bank.sol#L73) |
+| Game-only gate hook (`beforeSwap`, `beforeAddLiquidity`) | [`GateHook.sol` L29–L50](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/GateHook.sol#L29) |
+| The game action that calls the bank | [`Facets.sol` L141 `swap`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/Facets.sol#L141) |
+| ENS names for each pool (pool ID, price, reserves, live) | [`MarketResolver.sol`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/MarketResolver.sol) |
+| Proof | a swap inside a turn: [0x86c6…47c6](https://sepolia.etherscan.io/tx/0x86c6235e47990b2ae0e921609f259dff81063a359ba5e8d9ae583fe5cbf347c6) · hook: [0xAf52…C880](https://sepolia.etherscan.io/address/0xAf52925188cb03Df129D4D5759e1E22e9038C880#events) · PoolManager [`0xE03A…3543`](https://sepolia.etherscan.io/address/0xE03A1074c86CFeDd5C142C4F04F1a1536e203543) · `oil-market.war1.samrajya.eth` |
+
+### ENSv2
+| What | Code |
+|---|---|
+| `samrajya.eth` → root registry → `war1/war2/war3` → each war's UserRegistry | [`agents/ens-wars.mjs`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/agents/ens-wars.mjs), [`agents/deploy-v2.mjs`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/agents/deploy-v2.mjs) |
+| Country names move to the conqueror (register/unregister roles on the war registry) | [`SamrajyaNames.sol` L131 `countryOwnerChanged`, L140 `sync`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/SamrajyaNames.sol#L131) |
+| Rulers and generals write records (`orders`, `strategy`) | [`SamrajyaNames.sol` L161 `setRecord`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/SamrajyaNames.sol#L161) |
+| Live ENSIP-10 resolver for countries and generals | [`SamrajyaResolver.sol` L40 `resolve`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/SamrajyaResolver.sol#L40) |
+| Armies as temporary names under each general's own registry | [`SamrajyaArmies.sol` L66 `sync`, L90 `resolve`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/contracts/src/SamrajyaArmies.sol#L66) |
+| The AI reads its own plan through ENS name resolution every turn | [`agents/run.mjs` `memoOf`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/agents/run.mjs) |
+| Try it | `india.war1.samrajya.eth`, `red.war2.samrajya.eth`, `oil-market.war1.samrajya.eth` on [sepolia.app.ens.domains](https://sepolia.app.ens.domains) · live demo https://samrajya-smoky.vercel.app |
+
+### Bloxchain Protocol (`@bloxchain/sdk` 2.0.2, official BasicFactory on Sepolia)
+| What | Code / proof |
+|---|---|
+| Mint a BasicAccount per empire; guard batch (whitelist the game + ENS orders); role batch (custom `SAMRAJYA_GENERAL` role for the AI) | [`agents/lib/blox.mjs` L37 `mintVault`, L68 `configureGuard`, L82 `configureRoles`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/agents/lib/blox.mjs#L37) |
+| Every turn: AI signs a meta-transaction, broadcaster submits, vault executes | [`agents/lib/blox.mjs` L105 `vaultCall`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/agents/lib/blox.mjs#L105) |
+| War I vaults (Red, Green, Blue, Yellow) | [`0x1Ca8…A04d`](https://sepolia.etherscan.io/address/0x1Ca8816a1f4c7Be63b0C0e02DbaAc6F590D8A04d) · [`0x273B…13Cc`](https://sepolia.etherscan.io/address/0x273B8bF981976DB36EA95F5c547024031b5513Cc) · [`0x6495…ecc7`](https://sepolia.etherscan.io/address/0x6495A36e07F58FE89CF9523f8800e724081Ecec7) · [`0x63F2…9e1B`](https://sepolia.etherscan.io/address/0x63F219Ba9037CEb06b2fAc6d984046e36dbf9e1B) |
+| ✅ Allowed: a general's turn executed by its vault | [0xc567…7a05](https://sepolia.etherscan.io/tx/0xc567d7a1b10ab5041d157a55503004a141af921b23f54ff03eb36cb062c67a05) |
+| ❌ Rejected: AI tries to move 25 GOLD out of its vault | [0x15d1…1d05](https://sepolia.etherscan.io/tx/0x15d119ad6bc08e856eb015b3d0936ab64c8b1f83464cd6660348788dec4a1d05) |
+| ❌ Rejected: AI tries to rewrite its own whitelist | [0xe160…306e](https://sepolia.etherscan.io/tx/0xe160553ba3ed702111afe30e6b528cea220bbf751efde29b7c9c1819404f306e) |
+| Reproduce the rejections | `node agents/charter-demo.mjs 4` ([source](https://github.com/DivyanshGoel20/agentic-markets/blob/main/agents/charter-demo.mjs)) |
+| Feedback | [`FEEDBACK.md`](https://github.com/DivyanshGoel20/agentic-markets/blob/main/FEEDBACK.md#bloxchain-protocol) · Bloxchain Builder Feedback Form: see the submission write-up |
+
 ## Several wars, pause and resume
 - Every war is its own deployment and its own subname of `samrajya.eth`: **War I** `war1.samrajya.eth`, **War II** `war2.samrajya.eth`, **War III** `war3.samrajya.eth`. `samrajya.eth` points to a root registry that only we control, so nobody else can mint a war name. The homepage lists them all, live, paused or ended, and the board has a switcher (`/war.html?game=<id>`).
 - Any war can be paused on-chain by its admin: `GAME=sepolia node agents/control.mjs pause` (and `resume`). While paused, the contract refuses every turn and the AI runner waits.

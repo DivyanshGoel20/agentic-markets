@@ -264,7 +264,8 @@ async function openCard(i) {
   card.querySelector('.x').onclick = () => (card.hidden = true);
   const keys = ['owner', 'troops', 'resource', 'tier', 'level', 'output', 'upgradeCost', 'orders'];
   try {
-    const vals = await Promise.all(keys.map((k) => client.readContract({ address: dep.resolver, abi: abi.resolver, functionName: 'text', args: [BigInt(1 + i), k] })));
+    // every record is read through ENS name resolution (Universal Resolver), not from the game directly
+    const vals = await Promise.all(keys.map((k) => client.getEnsText({ name, key: k, universalResolverAddress: '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe' }).catch(() => null)));
     const holder = await client.getEnsAddress({ name, universalResolverAddress: '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe' }).catch(() => null);
     const label = { owner: 'Ruler', troops: 'Garrison', resource: 'Produces', tier: 'Class', level: 'Level', output: 'Per turn', upgradeCost: 'Next upgrade', orders: 'Orders' };
     card.querySelector('#cc').innerHTML = keys.map((k, j) => (vals[j] ? `<dt>${label[k]}</dt><dd>${esc(k === 'upgradeCost' ? vals[j] + ' gold' : vals[j])}</dd>` : '')).join('') +
@@ -454,7 +455,7 @@ $('#t-pause').onclick = async () => {
 // ------------------------------------------------------------------ loop
 async function loadMemos() {
   await Promise.all([1, 2, 3, 4].map(async (p) => {
-    try { memos[p] = await client.readContract({ address: dep.resolver, abi: abi.resolver, functionName: 'text', args: [BigInt(1000 + p), 'strategy'] }); } catch {}
+    try { memos[p] = await client.getEnsText({ name: `${PLAYERS[p].toLowerCase()}.${dep.ensName}`, key: 'strategy', universalResolverAddress: '0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe' }); } catch {}
   }));
 }
 let busy = false, first = true, shownVictory = false;
