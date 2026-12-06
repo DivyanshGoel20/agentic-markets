@@ -6,9 +6,8 @@ import { easeCubicInOut } from 'd3-ease';
 import { merge } from 'topojson-client';
 import { resIcon, resSvg, unitShape } from './icons.js';
 import { PLAYERS, EPITHET, COLOR, COLOR_DEEP, COLOR_HI, crest } from './crests.js';
-import { client, loadAll, readWorld, syncEvents, generalName, RES, TIER, MODE, ROMAN, esc, U } from './data.js';
+import { client, sepoliaChain, loadAll, readWorld, syncEvents, generalName, RES, TIER, MODE, ROMAN, esc, U } from './data.js';
 import { createWalletClient, custom } from 'viem';
-import { sepolia } from 'viem/chains';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -34,6 +33,9 @@ const SQ = 0.6, LIFT = 12;
 const priceHist = [[1], [1], [1]];
 const openMats = new Set();
 const memos = {};
+let liveStatus = null;
+let stepStatus = null;
+let reactRun = 0;
 
 // ------------------------------------------------------------------ map scaffold
 const svg = select('#map');
@@ -284,7 +286,17 @@ function renderTop() {
   $('#pips').innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i + 1 < state.round ? 'done' : i + 1 === state.round ? 'now' : ''}"></i>`).join('');
   const alive = (p) => state.countries.some((c) => c.owner === p) || state.armies.some((a) => a.owner === p);
   const seals = (state.order.length ? state.order : [1, 2, 3, 4]).map((p) => `<div class="seal ${state.current === p && !state.finished ? 'now' : ''} ${state.started && !alive(p) ? 'dead' : ''}" style="--c:${COLOR_HI[p]}" title="${PLAYERS[p]}">${crest(p, 34)}</div>`).join('');
-  const now = !state.started ? 'The generals are taking their seats' : state.finished ? `<b style="color:${COLOR_HI[state.winner]}">${PLAYERS[state.winner]}</b> rules the world` : state.paused ? `<span class="paused-pill">❚❚ Paused</span> <b style="color:${COLOR_HI[state.current]}">${PLAYERS[state.current]}</b> moves next` : `<b style="color:${COLOR_HI[state.current]}">${PLAYERS[state.current]}</b> is planning<span class="dots"></span>`;
+  const now = !state.started
+    ? 'The generals are taking their seats'
+    : state.finished
+      ? `<b style="color:${COLOR_HI[state.winner]}">${PLAYERS[state.winner]}</b> rules the world`
+      : state.paused
+        ? `<span class="paused-pill">❚❚ Paused</span> <b style="color:${COLOR_HI[state.current]}">${PLAYERS[state.current]}</b> moves next`
+        : stepStatus
+          ? stepStatus
+          : liveStatus && liveStatus.game?.toLowerCase() === dep.game.toLowerCase() && Date.now() - liveStatus.at < 60_000
+            ? `<b style="color:${COLOR_HI[liveStatus.player]}">${esc(liveStatus.detail)}</b><span class="dots"></span>`
+            : `<b style="color:${COLOR_HI[state.current]}">${PLAYERS[state.current]}</b> is planning<span class="dots"></span>`;
   $('#order').innerHTML = seals + `<span class="now-txt">${now}</span>`;
   const wars = state.armies.filter((a) => a.targetOwner > 0 && a.targetOwner !== a.owner);
   $('#wars').innerHTML = wars.map((a) => `<span class="war" data-c="${a.to}">${crest(a.owner, 18)} ${PLAYERS[a.owner]} ⚔ ${PLAYERS[a.targetOwner]} · ${esc(countries[a.to].name)} <small>strikes round ${a.arriveRound}</small></span>`).join('');
@@ -398,14 +410,46 @@ function ring(i, color) {
   const [x, y] = toScreen(feats[i].px);
   svg.select('#fx').append('circle').attr('cx', x).attr('cy', y).attr('r', 6).attr('fill', 'none').attr('stroke', color).attr('stroke-width', 3).transition().duration(1700).attr('r', 70).attr('opacity', 0).remove();
 }
-function react(fresh) {
-  let focus = null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function react(fresh) {
+  const steps = [];
   for (const e of fresh) {
-    if (e.name === 'Battle') { ring(e.a.country, COLOR_HI[e.a.attacker]); if (e.a.captured) toast(`<span style="color:${COLOR[e.a.attacker]}">${PLAYERS[e.a.attacker]}</span> takes ${cname(e.a.country)}`); focus = e.a.country; }
-    else if (e.name === 'WarDeclared') { toast(`⚔ ${PLAYERS[e.a.attacker]} declares war on ${PLAYERS[e.a.defender]}`); focus = e.a.country; }
-    else if (e.name === 'Eliminated') toast(`${PLAYERS[e.a.player]} has fallen`);
+    const a = e.a;
+    if (e.name === 'Swapped') {
+      const amt = Math.round(Number(a.amountIn) / U);
+      steps.push({ txt: `<b style="color:${COLOR_HI[a.player]}">${PLAYERS[a.player]}</b> swapped ${amt} ${RES[a.tokenIn]} → ${RES[a.tokenOut]}` });
+    } else if (e.name === 'Built') {
+      steps.push({ c: a.country, p: a.player, txt: `<b style="color:${COLOR_HI[a.player]}">${PLAYERS[a.player]}</b> raised ${a.troops} troops in ${cname(a.country)}` });
+    } else if (e.name === 'Upgraded') {
+      steps.push({ c: a.country, p: a.player, txt: `<b style="color:${COLOR_HI[a.player]}">${PLAYERS[a.player]}</b> upgraded ${cname(a.country)} to ${ROMAN[a.level]}` });
+    } else if (e.name === 'WarDeclared') {
+      steps.push({ c: a.country, p: a.attacker, txt: `⚔ <b style="color:${COLOR_HI[a.attacker]}">${PLAYERS[a.attacker]}</b> declared war on ${PLAYERS[a.defender]} (${cname(a.country)})` });
+    } else if (e.name === 'ArmySent') {
+      steps.push({ c: a.to, p: a.player, txt: `<b style="color:${COLOR_HI[a.player]}">${PLAYERS[a.player]}</b> sent ${a.troops} troops ${cname(a.from)} → ${cname(a.to)}` });
+    } else if (e.name === 'Battle') {
+      steps.push({ c: a.country, p: a.attacker, txt: `<b style="color:${COLOR_HI[a.attacker]}">${PLAYERS[a.attacker]}</b> ${a.captured ? 'captured' : 'attacked'} ${cname(a.country)}` });
+    } else if (e.name === 'Message') {
+      steps.push({ txt: `💬 <b style="color:${COLOR_HI[a.from]}">${PLAYERS[a.from]}</b>: "${esc(String(a.text).slice(0, 60))}"` });
+    } else if (e.name === 'TradeProposed') {
+      steps.push({ txt: `🤝 <b style="color:${COLOR_HI[a.from]}">${PLAYERS[a.from]}</b> offered a deal to ${PLAYERS[a.to]}` });
+    } else if (e.name === 'Eliminated') {
+      steps.push({ txt: `💀 ${PLAYERS[a.player]} has fallen` });
+    }
   }
-  if (focus !== null && follow) flyTo(focus, 3);
+  if (!steps.length) return;
+  const runId = ++reactRun;
+  for (const s of steps) {
+    if (runId !== reactRun) return;
+    stepStatus = s.txt;
+    renderTop();
+    toast(s.txt);
+    if (s.c !== undefined) {
+      if (follow) flyTo(s.c, 2.8);
+      ring(s.c, COLOR_HI[s.p] || '#f3d897');
+    }
+    await sleep(1300);
+  }
+  if (runId === reactRun) { stepStatus = null; renderTop(); }
 }
 
 // ------------------------------------------------------------------ legend + controls
@@ -428,25 +472,56 @@ drawer('#t-chronicle', '#chronicle'); drawer('#t-exchange', '#exchange');
 $('#c-close').onclick = () => { $('#chronicle').classList.add('closed'); $('#t-chronicle').classList.remove('on'); };
 $('#e-close').onclick = () => { $('#exchange').classList.add('closed'); $('#t-exchange').classList.remove('on'); };
 
-// ------------------------------------------------------------------ pause / resume (the war's commander only)
+// ------------------------------------------------------------------ commander tx helper + pause / resume
+async function sendCommanderTx(functionName, args) {
+  if (!window.ethereum) throw new Error('Connect the commander wallet (e.g. MetaMask) first');
+  const wallet = createWalletClient({ chain: sepoliaChain, transport: custom(window.ethereum) });
+  const [account] = await wallet.requestAddresses();
+  if (account.toLowerCase() !== dep.admin.toLowerCase()) {
+    throw new Error(`Only the commander of ${dep.title || 'this war'} can do this`);
+  }
+  await wallet.switchChain({ id: sepoliaChain.id }).catch(() => {});
+  const [nonce, est] = await Promise.all([
+    client.getTransactionCount({ address: account, blockTag: 'pending' }),
+    client.estimateContractGas({ account, address: dep.game, abi: abi.game, functionName, args }),
+  ]);
+  const gas = BigInt(Math.min(Math.ceil(Number(est) * 1.35), 99_000_000));
+  const hash = await wallet.writeContract({ account, address: dep.game, abi: abi.game, functionName, args, nonce, gas });
+  await client.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
 function renderPause() {
   const b = $('#t-pause');
-  if (!state || !state.started || state.finished) { b.hidden = true; return; }
+  if (!state || state.finished) { b.hidden = true; return; }
   b.hidden = false;
+  if (!state.started) {
+    b.textContent = '▶ Start';
+    b.classList.add('on');
+    return;
+  }
   b.textContent = state.paused ? '▶ Resume' : '❚❚ Pause';
   b.classList.toggle('on', !!state.paused);
 }
 $('#t-pause').onclick = async () => {
+  if (!state?.started) {
+    const rounds = Number(prompt('Start this war! Max rounds (0 = play until world conquest):', '30') ?? -1);
+    if (!Number.isFinite(rounds) || rounds < 0) return;
+    try {
+      $('#t-pause').textContent = 'Starting…';
+      const seed = BigInt(Math.floor(Math.random() * 1e9)) * BigInt(Date.now());
+      await sendCommanderTx('start', [rounds, seed]);
+      fetch('/api/run-agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gameId }) }).catch(() => {});
+      toast('⚔ The war has begun!');
+      tick();
+    } catch (e) { toast(esc(e.shortMessage || e.message)); renderPause(); }
+    return;
+  }
   const want = !state?.paused;
-  if (!window.ethereum) { toast('Connect the commander wallet (e.g. MetaMask) to pause or resume this war'); return; }
   try {
-    const wallet = createWalletClient({ chain: sepolia, transport: custom(window.ethereum) });
-    const [account] = await wallet.requestAddresses();
-    if (account.toLowerCase() !== dep.admin.toLowerCase()) { toast(`Only the commander of ${esc(dep.title || 'this war')} can ${want ? 'pause' : 'resume'} it`); return; }
-    await wallet.switchChain({ id: sepolia.id }).catch(() => {});
     $('#t-pause').textContent = want ? 'Pausing…' : 'Resuming…';
-    const hash = await wallet.writeContract({ account, address: dep.game, abi: abi.game, functionName: 'setPaused', args: [want] });
-    await client.waitForTransactionReceipt({ hash });
+    await sendCommanderTx('setPaused', [want]);
+    if (!want) fetch('/api/run-agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gameId }) }).catch(() => {});
     toast(want ? '❚❚ The war is paused' : '▶ The war resumes');
     tick();
   } catch (e) { toast(esc(e.shortMessage || e.message)); renderPause(); }
@@ -462,7 +537,12 @@ let busy = false, first = true, shownVictory = false;
 async function tick() {
   if (busy) return; busy = true;
   try {
-    const [w, fresh] = await Promise.all([readWorld(dep, abi), syncEvents(dep, abi, ev)]);
+    const [w, fresh, ls] = await Promise.all([
+      readWorld(dep, abi),
+      syncEvents(dep, abi, ev),
+      fetch('/live-status.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]);
+    liveStatus = ls;
     events.push(...fresh);
     // when each army was sent (for its position along the route)
     const txRound = new Map(events.filter((e) => e.name === 'Thought').map((e) => [e.tx, Number(e.a.round)]));
@@ -492,3 +572,61 @@ setInterval(tick, 5000);
 if (params.get('focus')) { const c = countries.find((x) => x.id === params.get('focus')); if (c) flyTo(c.i, Number(params.get('k') || 3.4)); }
 if (params.get('card')) { const c = countries.find((x) => x.id === params.get('card')); if (c) openCard(c.i); }
 if (params.has('legend')) $('#legend').hidden = false;
+
+// ------------------------------------------------------------------ start new war modal
+const nwModal = $('#newwar-modal');
+const nwLog = $('#nw-log');
+const nwGo = $('#nw-go');
+let nwPoll = null;
+
+function openNewWar() { nwModal.hidden = false; }
+function closeNewWar() { nwModal.hidden = true; if (nwPoll) { clearInterval(nwPoll); nwPoll = null; } }
+$('#t-newwar').onclick = openNewWar;
+$('#nw-close').onclick = closeNewWar;
+nwModal.onclick = (e) => { if (e.target === nwModal) closeNewWar(); };
+if (params.has('newwar')) openNewWar();
+
+nwGo.onclick = async () => {
+  const rounds = Number($('#nw-rounds').value || 30);
+  const label = $('#nw-label').value.trim();
+  const title = $('#nw-title').value.trim();
+  nwLog.hidden = false;
+  nwGo.disabled = true;
+  nwGo.textContent = 'Deploying…';
+  nwLog.textContent = 'Starting deployment…\n';
+  try {
+    const r = await fetch('/api/new-war', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rounds, label, title }),
+    });
+    if (r.status === 404 || r.status === 405) {
+      const cmd = `cd agents && node new-war.mjs ${rounds}${label ? ` ${label}` : ''}${title ? ` "${title}"` : ''}`;
+      nwLog.textContent = `Local Vite runner not attached (static hosting).\nRun this in your terminal to deploy & start the war:\n\n${cmd}`;
+      nwGo.disabled = false;
+      nwGo.textContent = 'Deploy & Start War';
+      return;
+    }
+    const res = await r.json();
+    if (!r.ok) throw new Error(res.error || 'Failed to start');
+    nwPoll = setInterval(async () => {
+      try {
+        const st = await fetch('/api/new-war').then((x) => x.json());
+        if (st.log) { nwLog.textContent = st.log; nwLog.scrollTop = nwLog.scrollHeight; }
+        if (st.done && st.gameId) {
+          clearInterval(nwPoll); nwPoll = null;
+          nwGo.textContent = 'Opening War…';
+          setTimeout(() => { location.search = `?game=${st.gameId}`; }, 1000);
+        } else if (!st.running && st.error) {
+          clearInterval(nwPoll); nwPoll = null;
+          nwGo.disabled = false;
+          nwGo.textContent = 'Deploy & Start War';
+        }
+      } catch {}
+    }, 1500);
+  } catch (e) {
+    nwLog.textContent += `\nError: ${e.message}`;
+    nwGo.disabled = false;
+    nwGo.textContent = 'Deploy & Start War';
+  }
+};

@@ -20,6 +20,10 @@ const BC = { 1: wallet(process.env.AGENT_RED_BROADCASTER), 2: wallet(process.env
 const LABEL = { 1: 'red', 2: 'green', 3: 'blue', 4: 'yellow' };
 const U = 10n ** 18n;
 const FEED_FILES = [path.join(ROOT, 'web/public/feed.json'), path.join(ROOT, 'data/feed.json')];
+const LIVE_STATUS_FILE = path.join(ROOT, 'web/public/live-status.json');
+const setLiveStatus = (player, detail) => {
+  try { fs.writeFileSync(LIVE_STATUS_FILE, JSON.stringify({ game: d.game, player, detail, at: Date.now() })); } catch {}
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const log = new EventLog(d);
@@ -185,12 +189,15 @@ async function playTurn(p, w) {
   const t0 = Date.now();
   let decision;
   try {
+    setLiveStatus(p, `${PLAYERS[p]} is reading ENS strategy & planning moves…`);
     decision = await think(p, w, recentEvents(w, p), await memoOf(p));
   } catch (e) {
     console.log(`  ${PLAYERS[p]} brain error: ${e.message}`);
     decision = { thoughts: '(the general hesitated this turn)', memo: '', actions: [] };
   }
   let { calls, report } = compile(p, w, decision.actions);
+  const summary = report.filter((r) => r.ok && r.type !== 'note').map((r) => r.type).join(' → ');
+  setLiveStatus(p, summary ? `${PLAYERS[p]} planned: ${summary}` : `${PLAYERS[p]} is simulating turn…`);
   if (decision.thoughts) calls.unshift(['note', [String(decision.thoughts).slice(0, 1200)]]), report.unshift({ type: 'note', ok: true });
 
   // drop any call that would still revert (find the first failing prefix)
@@ -208,6 +215,7 @@ async function playTurn(p, w) {
   }
   if (!gas) gas = await estimate(p, []);
   // the AI signs, its broadcaster submits, the Bloxchain vault executes the turn
+  setLiveStatus(p, `${PLAYERS[p]} signed vault meta-tx — submitting to Sepolia…`);
   const turnData = encodeFunctionData({ abi: GAME.abi, functionName: 'multicall', args: [[...calls.map(enc), enc(['endTurn', []])]] });
   let res = await vaultCall(d.vaults[p - 1], W[p].account.address, AI_PK[p], BC[p], d.game, turnData, TURN_OP, BigInt(Math.ceil(Number(gas) * 1.6)) + 2_000_000n);
   if (!res.ok) {
@@ -218,6 +226,7 @@ async function playTurn(p, w) {
   console.log(`  ${PLAYERS[p]} r${w.round}: ${calls.length} actions via vault, ${res.ok ? 'ok' : 'FAILED'}, gas ${rc.gasUsed}, ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 
   syncNames(rc);
+  setLiveStatus(p, `${PLAYERS[p]} turn confirmed on-chain — syncing ENSv2 names…`);
   feed.turns.push({ round: w.round, player: p, thoughts: decision.thoughts, memo: decision.memo, actions: report, tx: hash, status: rc.status, at: Date.now() });
   saveFeed();
 

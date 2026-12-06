@@ -9,8 +9,15 @@ export const ROMAN = ['', 'I', 'II', 'III'];
 export const U = 1e18;
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+export const sepoliaChain = {
+  ...sepolia,
+  rpcUrls: {
+    default: { http: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.gateway.tenderly.co'] },
+  },
+};
+
 export const client = createPublicClient({
-  chain: sepolia,
+  chain: sepoliaChain,
   transport: fallback([http('https://ethereum-sepolia-rpc.publicnode.com', { timeout: 20000 }), http('https://sepolia.gateway.tenderly.co', { timeout: 20000 })]),
 });
 

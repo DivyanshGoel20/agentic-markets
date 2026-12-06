@@ -103,7 +103,7 @@ const r5 = await batch(me, [
   { address: names, abi: A.Names.abi, functionName: 'setRegistry', args: [registry, expiry, resolver], label: 'names.setRegistry' },
   ...COLORS.map((c) => ({ address: FACTORY, abi: factoryAbi, functionName: 'deployProxy', args: [USER_REGISTRY_IMPL, salt(c), regInit(armies)], label: `${c.toLowerCase()} registry` })),
 ]);
-const genRegs = r5.slice(4).map(proxyOf);
+const genRegs = r5.slice(3).map(proxyOf);
 
 console.log('6. Bloxchain vaults (one per empire)');
 const vaults = [];
