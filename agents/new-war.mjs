@@ -4,13 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { keccak256, toBytes, parseAbi } from 'viem';
+import { publicClient } from './lib/chain.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(DIR, '..');
 const DEP_DIR = path.join(ROOT, 'contracts/deployments');
+const ROOT_REG = JSON.parse(fs.readFileSync(path.join(DEP_DIR, 'sepolia.json'), 'utf8')).rootRegistry;
+const rootRegAbi = parseAbi(['function ownerOf(uint256 tokenId) view returns (address)']);
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-function nextWarNumber() {
+async function nextWarNumber() {
   let max = 1;
   for (const f of fs.readdirSync(DEP_DIR)) {
     if (!f.endsWith('.json') || f.includes('-v1')) continue;
@@ -20,13 +24,27 @@ function nextWarNumber() {
       if (m) max = Math.max(max, Number(m[1]));
     } catch {}
   }
-  return max + 1;
+  let n = max + 1;
+  // Also skip any warN already registered on-chain from a partial deploy
+  while (true) {
+    try {
+      const owner = await publicClient.readContract({
+        address: ROOT_REG,
+        abi: rootRegAbi,
+        functionName: 'ownerOf',
+        args: [BigInt(keccak256(toBytes(`war${n}`)))],
+      });
+      if (owner && owner !== '0x0000000000000000000000000000000000000000') { n++; continue; }
+    } catch {}
+    break;
+  }
+  return n;
 }
 
 const args = process.argv.slice(2).filter((a) => a !== '--no-run');
 const noRun = process.argv.includes('--no-run');
 const rounds = Number(args[0] ?? 30);
-const n = nextWarNumber();
+const n = await nextWarNumber();
 const label = args[1] || `war${n}`;
 const gameId = `samrajya${n}`;
 const title = args[2] || `War ${ROMAN[n] || n}`;

@@ -37,7 +37,12 @@ const A = {
 const FACETS = ['SetupFacet', 'ActionFacet', 'DiplomacyFacet', 'ViewFacet', 'ChronicleFacet'].map((n) => [n, artifact('Facets', n)]);
 const GAME = { abi: gameAbi() };
 const lh = BigInt(keccak256(toBytes('samrajya')));
-const rootRegAbi = parseAbi(['function register(string label, address owner, address registry, address resolver, uint256 roleBitmap, uint64 expiry) returns (uint256)']);
+const rootRegAbi = parseAbi([
+  'function register(string label, address owner, address registry, address resolver, uint256 roleBitmap, uint64 expiry) returns (uint256)',
+  'function ownerOf(uint256 tokenId) view returns (address)',
+  'function setSubregistry(uint256 anyId, address registry)',
+  'function setResolver(uint256 anyId, address resolver)',
+]);
 const proxyOf = (r) => { for (const l of r.logs) { try { const ev = decodeEventLog({ abi: factoryAbi, data: l.data, topics: l.topics }); if (ev.eventName === 'ProxyDeployed') return ev.args.proxyAddress; } catch {} } };
 const ensOps = (1n << 0n) | (1n << 12n) | (1n << 16n);
 const ensAll = ensOps | (1n << 8n) | (1n << 20n) | (1n << 24n);
@@ -97,13 +102,23 @@ const registry = proxyOf(r4[r4.length - 1]);
 console.log('   registry', registry);
 
 console.log('5. pools live, wire samrajya.eth, general registries');
+const warId = BigInt(keccak256(toBytes(label)));
+let existingWarOwner = null;
+try { existingWarOwner = await publicClient.readContract({ address: ROOT_REG, abi: rootRegAbi, functionName: 'ownerOf', args: [warId] }); } catch {}
+const wireWarTx = existingWarOwner && existingWarOwner.toLowerCase() === ME.toLowerCase()
+  ? [
+      { address: ROOT_REG, abi: rootRegAbi, functionName: 'setSubregistry', args: [warId, registry], label: `${label}.samrajya.eth subregistry` },
+      { address: ROOT_REG, abi: rootRegAbi, functionName: 'setResolver', args: [warId, resolver], label: `${label}.samrajya.eth resolver` },
+    ]
+  : [{ address: ROOT_REG, abi: rootRegAbi, functionName: 'register', args: [label, ME, registry, resolver, ensAll | (ensAll << 128n), expiry], label: `${label}.samrajya.eth` }];
+
 const r5 = await batch(me, [
   { address: bank, abi: A.Bank.abi, functionName: 'initPools', args: [hook, 2000n * U], label: 'initPools (Uniswap v4)' },
-  { address: ROOT_REG, abi: rootRegAbi, functionName: 'register', args: [label, ME, registry, resolver, ensAll | (ensAll << 128n), expiry], label: `${label}.samrajya.eth` },
+  ...wireWarTx,
   { address: names, abi: A.Names.abi, functionName: 'setRegistry', args: [registry, expiry, resolver], label: 'names.setRegistry' },
   ...COLORS.map((c) => ({ address: FACTORY, abi: factoryAbi, functionName: 'deployProxy', args: [USER_REGISTRY_IMPL, salt(c), regInit(armies)], label: `${c.toLowerCase()} registry` })),
 ]);
-const genRegs = r5.slice(3).map(proxyOf);
+const genRegs = r5.slice(-4).map(proxyOf);
 
 console.log('6. Bloxchain vaults (one per empire)');
 const vaults = [];

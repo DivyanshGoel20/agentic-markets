@@ -36,6 +36,14 @@ const memos = {};
 let liveStatus = null;
 let stepStatus = null;
 let reactRun = 0;
+let ensuredRunner = false;
+const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+const runnerBase = () => (localStorage.getItem('samrajya_runner') || (isLocal ? '' : 'http://localhost:8787')).replace(/\/+$/, '');
+const wakeAgents = () => fetch(`${runnerBase()}/api/run-agents`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ gameId }),
+}).catch(() => {});
 
 // ------------------------------------------------------------------ map scaffold
 const svg = select('#map');
@@ -511,7 +519,7 @@ $('#t-pause').onclick = async () => {
       $('#t-pause').textContent = 'Starting…';
       const seed = BigInt(Math.floor(Math.random() * 1e9)) * BigInt(Date.now());
       await sendCommanderTx('start', [rounds, seed]);
-      fetch('/api/run-agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gameId }) }).catch(() => {});
+      wakeAgents();
       toast('⚔ The war has begun!');
       tick();
     } catch (e) { toast(esc(e.shortMessage || e.message)); renderPause(); }
@@ -521,7 +529,7 @@ $('#t-pause').onclick = async () => {
   try {
     $('#t-pause').textContent = want ? 'Pausing…' : 'Resuming…';
     await sendCommanderTx('setPaused', [want]);
-    if (!want) fetch('/api/run-agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gameId }) }).catch(() => {});
+    if (!want) wakeAgents();
     toast(want ? '❚❚ The war is paused' : '▶ The war resumes');
     tick();
   } catch (e) { toast(esc(e.shortMessage || e.message)); renderPause(); }
@@ -537,12 +545,18 @@ let busy = false, first = true, shownVictory = false;
 async function tick() {
   if (busy) return; busy = true;
   try {
+    const base = runnerBase();
+    const statusUrl = base ? `${base}/api/live-status` : '/live-status.json';
     const [w, fresh, ls] = await Promise.all([
       readWorld(dep, abi),
       syncEvents(dep, abi, ev),
-      fetch('/live-status.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(statusUrl).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     liveStatus = ls;
+    if (w.started && !w.paused && !w.finished && !ensuredRunner) {
+      ensuredRunner = true;
+      wakeAgents();
+    }
     events.push(...fresh);
     // when each army was sent (for its position along the route)
     const txRound = new Map(events.filter((e) => e.name === 'Thought').map((e) => [e.tx, Number(e.a.round)]));
@@ -579,7 +593,10 @@ const nwLog = $('#nw-log');
 const nwGo = $('#nw-go');
 let nwPoll = null;
 
-function openNewWar() { nwModal.hidden = false; }
+function openNewWar() {
+  $('#nw-runner').value = localStorage.getItem('samrajya_runner') || (isLocal ? '' : 'http://localhost:8787');
+  nwModal.hidden = false;
+}
 function closeNewWar() { nwModal.hidden = true; if (nwPoll) { clearInterval(nwPoll); nwPoll = null; } }
 $('#t-newwar').onclick = openNewWar;
 $('#nw-close').onclick = closeNewWar;
@@ -590,28 +607,28 @@ nwGo.onclick = async () => {
   const rounds = Number($('#nw-rounds').value || 30);
   const label = $('#nw-label').value.trim();
   const title = $('#nw-title').value.trim();
+  const customRunner = $('#nw-runner').value.trim();
+  if (customRunner) localStorage.setItem('samrajya_runner', customRunner);
+  else localStorage.removeItem('samrajya_runner');
+  const base = runnerBase();
   nwLog.hidden = false;
   nwGo.disabled = true;
   nwGo.textContent = 'Deploying…';
   nwLog.textContent = 'Starting deployment…\n';
   try {
-    const r = await fetch('/api/new-war', {
+    const r = await fetch(`${base}/api/new-war`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rounds, label, title }),
     });
     if (r.status === 404 || r.status === 405) {
-      const cmd = `cd agents && node new-war.mjs ${rounds}${label ? ` ${label}` : ''}${title ? ` "${title}"` : ''}`;
-      nwLog.textContent = `Local Vite runner not attached (static hosting).\nRun this in your terminal to deploy & start the war:\n\n${cmd}`;
-      nwGo.disabled = false;
-      nwGo.textContent = 'Deploy & Start War';
-      return;
+      throw new Error('Runner API not found at this URL');
     }
     const res = await r.json();
     if (!r.ok) throw new Error(res.error || 'Failed to start');
     nwPoll = setInterval(async () => {
       try {
-        const st = await fetch('/api/new-war').then((x) => x.json());
+        const st = await fetch(`${base}/api/new-war`).then((x) => x.json());
         if (st.log) { nwLog.textContent = st.log; nwLog.scrollTop = nwLog.scrollHeight; }
         if (st.done && st.gameId) {
           clearInterval(nwPoll); nwPoll = null;
@@ -625,7 +642,7 @@ nwGo.onclick = async () => {
       } catch {}
     }, 1500);
   } catch (e) {
-    nwLog.textContent += `\nError: ${e.message}`;
+    nwLog.textContent = `Could not reach the Samrajya runner (${base || location.origin}).\n\nStart it once in a terminal:\n  cd agents && node server.mjs\n\nThen click "Deploy & Start War" again (or enter your hosted runner URL above).\n\nDetails: ${e.message}`;
     nwGo.disabled = false;
     nwGo.textContent = 'Deploy & Start War';
   }
